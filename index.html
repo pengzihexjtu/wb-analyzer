@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WB 灰度值自动分析仪 — Bio-Rad SCN / 16-bit TIFF 无损定量</title>
+<title>WB 灰度值自动分析仪 v4.0 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -326,10 +326,55 @@
   .display-bar label {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     white-space: nowrap;
   }
-  .display-bar input[type="range"] { width: 88px; accent-color: var(--primary); }
+  .display-bar input[type="range"] { width: 92px; accent-color: var(--primary); cursor: ew-resize; }
+  .display-bar input#rngHigh { width: 136px; }
+  .range-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--primary-hover);
+    min-width: 28px;
+    display: inline-block;
+  }
+  .rotate-preview-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #b45309;
+    background: #fef3c7;
+    padding: 1px 7px;
+    border-radius: 999px;
+    display: none;
+  }
+  .rotate-preview-badge.show { display: inline-block; }
+  .bg-diag-bar {
+    grid-column: 1 / -1;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    font-size: 11.5px;
+    color: #0c4a6e;
+    line-height: 1.45;
+  }
+  .bg-diag-bar.show { display: flex; }
+  .bg-diag-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .diag-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+  .diag-tag.warn { background: #fef3c7; color: #92400e; }
+  .diag-tag.good { background: #d1fae5; color: #065f46; }
   .display-note {
     margin-left: auto;
     font-size: 11px;
@@ -1080,8 +1125,8 @@
       </svg>
     </div>
     <div style="display:flex; align-items:center; flex-wrap:wrap;">
-      <span>WB 灰度值自动分析仪</span>
-      <span class="brand-sub">16-bit .scn / .tif 本地无损定量</span>
+      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v4.0</span></span>
+      <span class="brand-sub">16-bit .scn / .mscn / .tif 本地无损定量</span>
       <span class="author-badge" title="软件作者：XJTU-PZH">Author · XJTU-PZH</span>
     </div>
   </div>
@@ -1115,10 +1160,10 @@
   </div>
 </header>
 
-<input type="file" id="fileInput" class="sr-input" accept=".scn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" multiple />
-<input type="file" id="fileInputTarget" class="sr-input" accept=".scn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" />
-<input type="file" id="fileInputControl" class="sr-input" accept=".scn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" />
-<input type="file" id="fileInputMultiCtrl" class="sr-input" accept=".scn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" multiple />
+<input type="file" id="fileInput" class="sr-input" accept=".scn,.mscn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" multiple />
+<input type="file" id="fileInputTarget" class="sr-input" accept=".scn,.mscn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" />
+<input type="file" id="fileInputControl" class="sr-input" accept=".scn,.mscn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" />
+<input type="file" id="fileInputMultiCtrl" class="sr-input" accept=".scn,.mscn,.tif,.tiff,.png,.jpg,.jpeg,.bmp,.webp" multiple />
 
 <!-- 主工作区：单图分析视图 -->
 <main class="workspace" id="singleWorkspace">
@@ -1173,18 +1218,19 @@
       <div class="display-bar" id="displayBar">
         <label><input type="checkbox" id="chkInvertView" checked /> 白底黑带视图</label>
         <label><input type="checkbox" id="chkShowRim" checked /> 显示背景带</label>
-        <label><input type="checkbox" id="chkShowMem" checked /> 显示膜边界</label>
+        <label><input type="checkbox" id="chkShowMem" checked /> 显示绿框(膜边界)</label>
+        <button type="button" class="btn btn-sm" id="btnResetMem" disabled style="padding:2px 7px; font-size:11px;" title="将手动拖动后的绿框恢复为自动识别的膜上下边界">重置绿框</button>
         <label><input type="checkbox" id="chkShowSat" checked /> 标红饱和像素</label>
-        <label>黑场 <input type="range" id="rngLow" min="0" max="90" value="5" step="1" /></label>
-        <label>白场 <input type="range" id="rngHigh" min="50" max="100" value="99.8" step="0.1" /></label>
-        <label>Gamma <input type="range" id="rngGamma" min="0.3" max="2.5" value="1.0" step="0.05" /></label>
+        <label title="滚轮上下滚动可直接微调黑场">黑场 <input type="range" id="rngLow" min="0" max="90" value="5" step="1" /><span class="range-val" id="valLow">5</span></label>
+        <label title="默认位于左侧 20%，向右有 80% 行程；悬停滚轮往上滚向右拉动（每次 2.5，按住 Shift 更快）">白场 <input type="range" id="rngHigh" min="0" max="100" value="20" step="0.5" /><span class="range-val" id="valHigh">20</span></label>
+        <label title="滚轮上下滚动可直接微调 Gamma">Gamma <input type="range" id="rngGamma" min="0.3" max="2.5" value="1.0" step="0.05" /><span class="range-val" id="valGamma">1.00</span></label>
         <span class="display-note">仅影响视觉预览，绝不改变原始定量数据</span>
       </div>
 
       <div class="canvas-stage" id="canvasStage">
         <canvas id="blotCanvas"></canvas>
         <div class="stage-hud" id="stageHud" style="display:none;">X: 0, Y: 0 | Raw: -</div>
-        <div class="stage-hint" id="stageHint" style="display:none;">滚轮缩放 · 右键/空白拖拽平移 · 拖动框或四角控制点微调 · Delete 删除选中框</div>
+        <div class="stage-hint" id="stageHint" style="display:none;">滚轮缩放 · 右键/空白拖拽平移 · 拖动蓝框或四角微调 · 拖动绿框上/下/左/右边可手动调膜边界 · Delete 删除选中框</div>
 
         <!-- 初始拖放层 -->
         <div class="drop-overlay" id="dropOverlay">
@@ -1200,6 +1246,7 @@
             <p>支持拖拽、选择文件，或复制本地文件 / 截图后直接按 <span class="kbd">Ctrl+V</span> 粘贴；一次导入 2 张自动分别载入「目的蛋白」与「内参蛋白」</p>
             <div class="format-pills">
               <span class="format-pill best">★ Bio-Rad .scn（最推荐 · 16-bit 原始无损）</span>
+              <span class="format-pill best">★ Bio-Rad .mscn（自动提取合并图暗场通道）</span>
               <span class="format-pill best">★ 16-bit .raw16.tif</span>
               <span class="format-pill">8-bit .tif / .png / .jpg（支持并自动提示精度）</span>
             </div>
@@ -1244,7 +1291,10 @@
           <div class="field">
             <div class="field-label-row">
               <label for="selBgMethod">背景扣除算法</label>
-              <span class="help-tip" data-tip="bg_method">?</span>
+              <div style="display:flex; align-items:center; gap:4px;">
+                <button type="button" class="auto-chip" id="chipAutoBg" title="点击按系统智能诊断自动切换最合适的背景扣除算法" style="display:none;">智能推荐</button>
+                <span class="help-tip" data-tip="bg_method">?</span>
+              </div>
             </div>
             <select id="selBgMethod">
               <option value="local_rim" selected>局部边缘法 (Local Rim)</option>
@@ -1257,6 +1307,10 @@
               <span class="help-tip" data-tip="expected_lanes">?</span>
             </div>
             <input type="number" id="inpExpectedLanes" min="1" max="30" placeholder="自动识别" />
+          </div>
+          <div class="bg-diag-bar" id="bgDiagBar">
+            <div class="bg-diag-tags" id="bgDiagText"></div>
+            <span class="help-tip" data-tip="bg_auto_diag">?</span>
           </div>
           <div class="field" id="fieldRim">
             <div class="field-label-row">
@@ -1309,8 +1363,10 @@
                 <span class="help-tip" data-tip="auto_deskew">?</span>
               </div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <input type="number" id="inpRotateDeg" min="-30" max="30" step="0.1" value="0" style="width:86px;" />
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <input type="number" id="inpRotateDeg" min="-30" max="30" step="0.1" value="0" style="width:76px;" title="悬停滚轮往上滚 +0.1°，往下滚 -0.1°；调节时仅实时预览，停止后自动计算" />
+              <button type="button" class="btn btn-sm btn-primary" id="btnApplyRotate" style="display:none; padding:3px 8px; font-size:11.5px;">立即计算</button>
+              <span class="rotate-preview-badge" id="rotatePreviewBadge">实时预览中</span>
               <span style="font-size:11.5px; color:var(--text-subtle);" id="deskewStatusHint">导入图像后自动检测倾斜角并拉平</span>
             </div>
           </div>
@@ -1523,7 +1579,7 @@
             <span class="help-tip" data-tip="mc_old_vol">?</span>
           </div>
           <div style="display:flex; gap:5px;">
-            <input type="number" id="inpMcUniformOldVol" min="0.5" max="100" step="0.5" value="10" style="width:74px;" />
+            <input type="number" id="inpMcUniformOldVol" min="0.1" max="100" step="0.1" value="4" style="width:74px;" />
             <button type="button" class="btn btn-sm" id="btnMcApplyOldVol">应用全部</button>
           </div>
         </div>
@@ -1545,7 +1601,7 @@
             <label for="inpMcTargetVol" id="lblMcTargetVol">目标平均上样量 (μL)</label>
             <span class="help-tip" data-tip="mc_target_vol">?</span>
           </div>
-          <input type="number" id="inpMcTargetVol" min="1" max="100" step="0.5" value="10" style="width:96px;" />
+          <input type="number" id="inpMcTargetVol" min="0.5" max="100" step="0.1" value="4" style="width:96px;" />
         </div>
 
         <div class="mc-ctrl-field" id="mcFieldRefLane" style="display:none;">
@@ -1568,7 +1624,7 @@
             <label for="inpMcTotalVol">统一每孔总体积 (μL, 空=自动)</label>
             <span class="help-tip" data-tip="mc_total_vol">?</span>
           </div>
-          <input type="number" id="inpMcTotalVol" min="2" max="100" step="0.5" placeholder="自动取整" style="width:110px;" />
+          <input type="number" id="inpMcTotalVol" min="2" max="100" step="0.1" placeholder="自动取整" style="width:110px;" />
         </div>
       </div>
 
@@ -1627,9 +1683,9 @@
       <section class="manual-sec" id="sec-quick">
         <h4>1. 三步快速上手（零依赖本地运行）</h4>
         <ol>
-          <li><strong>直接拖入或粘贴图像：</strong>将 Bio-Rad 导出的 <code>.scn</code>（或 <code>.tif</code> / <code>.png</code> / <code>.jpg</code>）直接拖进浏览器窗口，或在电脑文件夹中选中文件按 <span class="kbd">Ctrl+C</span> 复制后，切回本页面直接按 <span class="kbd">Ctrl+V</span> 粘贴（亦支持直接粘贴截图）。若一次导入 <strong>2 张图像</strong>，系统会自动将第 1 张载入「目的蛋白 (Target)」、第 2 张载入「内参蛋白 (Control)」并自动跳转至归一化对比页。</li>
-          <li><strong>核对自动框选：</strong>系统会自动隔离杂带、以<strong>完全一致的框宽与框高</strong>居中框选全部泳道，并自动探测裁剪膜上下边界（绿色点虚线）、自动设定最佳「边缘背景带厚度」与「滚动圆盘半径」。</li>
-          <li><strong>一键导出数据：</strong>点击表格右上角<strong>「批量命名」</strong>输入样本名（如 <code>Ctrl-1, Ctrl-2, Treat-1...</code>），再点击<strong>「复制表格」</strong>即可直接 <span class="kbd">Ctrl+V</span> 粘贴进 Excel 或 GraphPad Prism，亦可导出 CSV 报告与高清核对图 PNG。</li>
+          <li><strong>直接拖入或粘贴图像：</strong>将 Bio-Rad 导出的 <code>.scn</code>、合并图 <code>.mscn</code>（自动无损提取其中的 16-bit 暗场化学发光通道）、<code>.tif</code> / <code>.png</code> / <code>.jpg</code> 直接拖进浏览器窗口，或在电脑文件夹中选中文件按 <span class="kbd">Ctrl+C</span> 复制后，切回本页面直接按 <span class="kbd">Ctrl+V</span> 粘贴（亦支持直接粘贴截图）。若一次导入 <strong>2 张图像</strong>，系统会自动将第 1 张载入「目的蛋白 (Target)」、第 2 张载入「内参蛋白 (Control)」并自动跳转至归一化对比页。</li>
+          <li><strong>核对自动框选与绿框：</strong>系统会自动拉平歪膜、隔离杂带、以<strong>最大有效条带的宽高</strong>统一居中框选全部泳道，并自动识别裁剪膜上下边界（绿色点虚线，可直接在图上上下拖动绿线手动微调）。</li>
+          <li><strong>滚轮微调与一键导出：</strong>鼠标悬停在任意滑块（黑场/白场/Gamma）、数字框（拉平角度 0.1°、之前上样量 0.1 μL 等）或下拉框上<strong>直接滚动鼠标滚轮</strong>即可微调（往上滚增大/右移）。点击<strong>「复制表格」</strong>即可直接 <span class="kbd">Ctrl+V</span> 粘贴进 Excel 或 GraphPad Prism。</li>
         </ol>
         <div class="manual-callout">
           <strong>隐私与数据安全：</strong>本程序 100% 在本地浏览器内存中完成全部解析与矩阵计算，实验原始图像不会上传至任何服务器，断网实验室电脑亦可正常使用。
@@ -1644,10 +1700,10 @@
           </thead>
           <tbody>
             <tr>
-              <td><strong>Bio-Rad <code>.scn</code></strong></td>
+              <td><strong>Bio-Rad <code>.scn</code> / <code>.mscn</code></strong></td>
               <td>16-bit 原始线性灰度（0~65535）</td>
               <td style="color:#059669; font-weight:700;">★★★★★ 最推荐</td>
-              <td>保留 CCD 原始物理像素矩阵、数千级真实灰阶与曝光时间元数据，无插值、无对比度截断，定量最准确。</td>
+              <td>保留 CCD 原始物理像素矩阵、数千级真实灰阶与曝光时间元数据；对于多通道合并的 <code>.mscn</code>（如 Marker 明场 + 化学发光暗场 Merge），程序会<strong>自动识别并直接提取其中的 16-bit 暗场通道</strong>用于无损定量。</td>
             </tr>
             <tr>
               <td><strong><code>.raw16.tif</code></strong></td>
@@ -1666,21 +1722,19 @@
       </section>
 
       <section class="manual-sec" id="sec-detect">
-        <h4>3. 歪膜自动拉平、最大条带统一框选与手动微调</h4>
+        <h4>3. 歪膜自动拉平、最大条带统一框选与绿框手动微调</h4>
         <ul>
-          <li><strong>歪膜自动拉平校正（±25°）：</strong>裁剪后的膜条在拍照时常出现倾斜。导入图像后，系统默认采用「RANSAC 直线投票 + 能量加权最小二乘」自动测出主条带行的倾斜角（精度达 0.02°），并使用双线性插值在原始 16-bit 矩阵上自动拉平（仅当倾角 &ge; 0.35° 时旋转，本身水平则零插值；边缘以背景中位值填充，绝不产生黑角假饱和）。你随时可在参数栏中关闭「歪膜自动拉平」或手动输入角度微调。</li>
+          <li><strong>歪膜自动拉平与零卡顿实时预览（±25°）：</strong>导入图像后自动测倾角拉平。手动修改角度（或鼠标悬停在角度框上滚轮 0.1° 步进调节）时，画布<strong>仅以 GPU 实时预览旋转后的画面与水平辅助线</strong>（零卡顿），停止调节约 0.5 秒（或点击「立即计算」/ 按回车）后才一次性完成 16-bit 重算与定量。</li>
+          <li><strong>大膜支持与四边最大内接绿框（上 / 下 / 左 / 右膜边界）：</strong>程序同时兼容横条状裁剪窄膜与竖长型/整张大膜，通过膜连通域 + 最大内接纯膜边界校验（适应手工裁膜两边宽窄不等与旋转拉平后的斜角），自动向内收紧生成<strong>100% 全部落在膜范围内的四边绿色虚线框</strong>，并将局部边缘采样和滚动圆盘运算严格约束在四边绿框内部。鼠标移至绿框的<strong>任意一条边（上/下/左/右）</strong>即可直接拖拽微调，松手后自动重算最佳边缘厚度、滚动圆盘半径与净灰度；点「重置绿框」可一键恢复自动识别。</li>
           <li><strong>防杂带 + 以最大条带为准统一框选：</strong>系统通过「主带单峰波谷追踪 + 相邻泳道真实波谷分割」自动避开紧邻的非特异杂带；随后以<strong>所有有效条带中「最大宽 &times; 最大高」为准</strong>统一全部泳道框尺寸（居中对齐各自质心），既保证最大的强条带 100% 完整包入不被裁切，又确保各泳道测量面积完全一致。</li>
           <li><strong>框选区域重检（多行条带必备）：</strong>若整张大膜上有多个不同分子量的条带，或你想定量某一条较弱的副带，点击工具栏<strong>「框选区域重检」</strong>，在图上用鼠标拖一个绿框圈住目标行，系统将只在该行内自动框选所有泳道。</li>
-          <li><strong>鼠标与快捷键精调：</strong>
+          <li><strong>鼠标、滚轮与快捷键精调：</strong>
             <ul>
-              <li>点击选中任意蓝框后，可直接<strong>拖动移动</strong>，或拖动<strong>四个白色角点</strong>调整大小；</li>
-              <li>选中框后按方向键 <span class="kbd">↑</span> <span class="kbd">↓</span> <span class="kbd">←</span> <span class="kbd">→</span> 可逐像素（1 px）精调，按住 <span class="kbd">Shift</span> + 方向键一次移动 5 px；</li>
-              <li>按 <span class="kbd">Delete</span> / <span class="kbd">Backspace</span> 删除多余框；点击<strong>「+ 添加框」</strong>可手动补画漏检的弱条带；</li>
-              <li>手动调整完大小后，可随时点<strong>「统一框尺寸」</strong>按当前最大框一键对齐全部框的宽高；</li>
-              <li>滚轮缩放视图，按住右键（或空白处左键）拖拽平移画面。</li>
+              <li><strong>全界面滚轮调节：</strong>鼠标悬停在任意滑动条（黑场/白场/Gamma）、数字框（拉平角度 0.1°、之前上样量 0.1 μL 等）或下拉框上直接滚动滚轮即可调整（往上滚 = 右移 / 增大，往下滚 = 左移 / 减小）；</li>
+              <li>点击选中任意蓝框后，可直接<strong>拖动移动</strong>，或拖动<strong>四个白色角点</strong>调整大小；按方向键 <span class="kbd">↑</span> <span class="kbd">↓</span> <span class="kbd">←</span> <span class="kbd">→</span> 逐像素精调（<span class="kbd">Shift</span>+方向键 5px），<span class="kbd">Delete</span> 删除；</li>
+              <li><strong>白场长行程响应调节：</strong>白场滑块默认停在左侧 20% 处，右侧保留 80% 宽裕行程且已优化滚轮灵敏度（轻滚几格即可清晰拉开强条带与双带内部层次；仅影响视觉预览，绝不改变定量数据）。</li>
             </ul>
           </li>
-          <li><strong>无损视觉显示调节：</strong>顶部显示栏的「白底黑带视图 / 黑场 / 白场 / Gamma」<strong>仅用于眼睛看清弱条带</strong>，绝不修改参与灰度计算的原始 16-bit 数值。</li>
         </ul>
       </section>
 
@@ -1704,9 +1758,10 @@
           </tbody>
         </table>
         <div class="manual-callout">
-          <strong>自动参数判定原理：</strong>每次导入图片或自动框选后，程序会依据实测条带高度与裁剪膜高度自动计算：
-          <br>• <strong>边缘背景带厚度 (px)</strong>：默认取框高的 ~25%（3~8 px），并自动受限于条带到绿色膜边界的可用余量，防止采样区掉出膜外。
-          <br>• <strong>滚动圆盘半径 (px)</strong>：遵循黄金准则 <code>0.85 × 条带高度 ≤ r ≤ min(2.2 × 条带高度, 0.42 × 裁剪膜高度)</code>——既大到“钻不进条带内部”，又小到“滚不出窄膜之外”。若手动改过数值，点击输入框右上角绿色<strong>「自动: Xpx」</strong>标签可一键恢复推荐值。
+          <strong>智能背景扣除算法自动选择与参数自适应（v3.0 新增）：</strong>导入图像后，程序自动在四边绿框内诊断 3 项物理指标并自动切换最佳算法：
+          <br>• <strong>自动选择「滚动圆盘法 (Rolling Disk)」</strong>：当检测到<strong>整张大膜/宽幅膜</strong>、<strong>背景存在明显光照不均/阴影渐变花斑</strong>，或<strong>条带上下紧贴明显杂带</strong>时自动选用，并将圆盘活动范围严格限制在四边绿框内；半径自动综合条带高度与膜短边 <code>min(膜宽, 膜高)</code> 精准确定。
+          <br>• <strong>自动选择「局部边缘法 (Local Rim)」</strong>：当检测到<strong>裁剪条状窄膜且背景均匀洁净</strong>时自动选用，紧贴条带上下膜面采样，直观准确。
+          <br>• 所有诊断结论均显示在「背景扣除算法」下方；你仍可随时手动切换，或点击绿色<strong>「智能推荐」</strong>标签一键切回推荐算法。
         </div>
         <div class="manual-callout warn">
           <strong>科研定量铁律：</strong>同一批次实验（目的蛋白、内参及所有重复组）必须保持<strong>同一种背景扣除算法</strong>，切勿不同膜混用不同算法。
@@ -1736,7 +1791,7 @@
           </li>
           <li><strong>输入之前上样量，换算后续新上样量：</strong>
             <ul>
-              <li>支持「批量填之前上样量」或表格内逐样本修改不同的之前上样量 <code>V_old (μL)</code>；</li>
+              <li>支持「批量填之前上样量」（默认 <code>4.0 μL</code>，目标平均上样量默认 <code>4.0 μL</code>）或表格内逐样本修改不同的之前上样量 <code>V_old (μL)</code>；所有上样体积、建议新上样量与补齐缓冲液均<strong>精确至 0.1 μL</strong>（直接方便移液枪加样）；</li>
               <li>系统基于质量守恒公式 <code>V_new,i = Q_target &times; (V_old,i / 综合内参_i)</code> 计算每个泳道拉齐内参后的新上样体积，支持 3 种模式：<strong>① 按目标平均上样量对齐</strong>、<strong>② 按指定基准泳道对齐</strong>、<strong>③ 按加样孔最大容量封顶</strong>（防止最稀样溢出孔容）；</li>
               <li>若某样本算出体积超过「单孔警戒容量」（默认 20 &mu;L）或低于 1.5 &mu;L（移液误差风险），会自动高亮预警；同时自动计算每个泳道<strong>「需补齐的 1&times; 上样缓冲液 / 裂解液体积」</strong>，确保每孔加样总体积一致、电泳平直不跑偏！</li>
             </ul>
@@ -1796,87 +1851,125 @@
   }
 
   /**
-   * 解析 Bio-Rad Image Lab .scn (MIME multipart + XML ImageHeader + raw uint16)
+   * 统一解析 Bio-Rad 单通道 .scn 与多通道合并 .mscn（自动精准识别并提取其中的 16-bit 暗场通道）
    */
   function parseBioradScn(arrayBuffer, fileName) {
     const raw = new Uint8Array(arrayBuffer);
-
-    // 1) 在字节级定位 ImageHeader XML
-    const hdrMarker = findAsciiBytes(raw, 'Content-Description: ImageHeader');
-    if (hdrMarker < 0) {
-      throw new Error('未能在 .scn 文件中找到 ImageHeader XML 元数据。');
-    }
-    const xmlStart = findAsciiBytes(raw, '<root>', hdrMarker);
-    const xmlEndTag = findAsciiBytes(raw, '</root>', xmlStart >= 0 ? xmlStart : hdrMarker);
-    if (xmlStart < 0 || xmlEndTag < 0) {
-      throw new Error('未能在 .scn ImageHeader 中定位完整的 XML 结构。');
-    }
-    const headerXmlStr = new TextDecoder('utf-8', { fatal: false }).decode(
-      raw.subarray(xmlStart, xmlEndTag + 7)
-    );
     const parser = new DOMParser();
-    const headerDoc = parser.parseFromString(headerXmlStr, 'application/xml');
+    const decoder = new TextDecoder('utf-8', { fatal: false });
+    const channels = [];
 
-    const sizePix = headerDoc.querySelector('size_pix');
-    if (!sizePix) throw new Error('未能从 .scn ImageHeader 解析出图像尺寸 (size_pix)。');
-    const width = parseInt(sizePix.getAttribute('width'), 10);
-    const height = parseInt(sizePix.getAttribute('height'), 10);
-    if (!width || !height) throw new Error('无效的 .scn 图像宽高。');
+    // 扫描文件中所有的 ImageData -> ImageHeader 配对（单通道 .scn 为 1 对，合并 .mscn 为多对）
+    let searchPos = 0;
+    while (searchPos < raw.length) {
+      const dataMarker = findAsciiBytes(raw, 'Content-Description: ImageData', searchPos);
+      if (dataMarker < 0) break;
 
-    const endianEl = headerDoc.querySelector('endian');
-    const endian = endianEl ? endianEl.textContent.trim().toLowerCase() : 'little';
-    const isLittle = endian !== 'big';
+      let sepIdx = findAsciiBytes(raw, '\r\n\r\n', dataMarker);
+      let sepLen = 4;
+      if (sepIdx < 0 || sepIdx - dataMarker > 1200) {
+        sepIdx = findAsciiBytes(raw, '\n\n', dataMarker);
+        sepLen = 2;
+      }
+      if (sepIdx < 0) break;
+      const pixelStart = sepIdx + sepLen;
 
-    const scannerEl = headerDoc.querySelector('scanner');
-    const dataCeiling = scannerEl && scannerEl.getAttribute('data_ceiling')
-      ? parseInt(scannerEl.getAttribute('data_ceiling'), 10)
-      : 65535;
+      // 定位与该 ImageData 配对的 ImageHeader
+      const hdrMarker = findAsciiBytes(raw, 'Content-Description: ImageHeader', pixelStart);
+      if (hdrMarker < 0) break;
+      const xmlStart = findAsciiBytes(raw, '<root>', hdrMarker);
+      const xmlEndTag = findAsciiBytes(raw, '</root>', xmlStart >= 0 ? xmlStart : hdrMarker);
+      if (xmlStart < 0 || xmlEndTag < 0) {
+        searchPos = hdrMarker + 32;
+        continue;
+      }
 
-    const meta = { sourceFile: fileName };
-    headerDoc.querySelectorAll('scan_attributes > *').forEach(el => {
-      const n = el.getAttribute('name');
-      const v = el.getAttribute('value');
-      if (n && v) meta[n] = v;
-    });
+      const headerXmlStr = decoder.decode(raw.subarray(xmlStart, xmlEndTag + 7));
+      const headerDoc = parser.parseFromString(headerXmlStr, 'application/xml');
+      const sizePix = headerDoc.querySelector('size_pix');
+      if (sizePix) {
+        const width = parseInt(sizePix.getAttribute('width'), 10);
+        const height = parseInt(sizePix.getAttribute('height'), 10);
+        const endianEl = headerDoc.querySelector('endian');
+        const isLittle = !(endianEl && endianEl.textContent.trim().toLowerCase() === 'big');
+        const scannerEl = headerDoc.querySelector('scanner');
+        const dataCeiling = scannerEl && scannerEl.getAttribute('data_ceiling')
+          ? parseInt(scannerEl.getAttribute('data_ceiling'), 10)
+          : 65535;
 
-    if (meta['Exposure Time (sec)']) {
-      meta.exposureTimeSec = parseFloat(meta['Exposure Time (sec)']);
+        const meta = { sourceFile: fileName };
+        headerDoc.querySelectorAll('scan_attributes > *').forEach(el => {
+          const n = el.getAttribute('name');
+          const v = el.getAttribute('value');
+          if (n && v) meta[n] = v;
+        });
+        if (meta['Exposure Time (sec)']) {
+          meta.exposureTimeSec = parseFloat(meta['Exposure Time (sec)']);
+        }
+
+        const expectedBytes = width * height * 2;
+        if (width > 0 && height > 0 && pixelStart + expectedBytes <= raw.length) {
+          channels.push({
+            index: channels.length + 1,
+            width,
+            height,
+            isLittle,
+            dataCeiling,
+            pixelStart,
+            expectedBytes,
+            application: meta['Application'] || '',
+            excitation: meta['Excitation Source'] || '',
+            meta,
+          });
+        }
+      }
+      searchPos = xmlEndTag + 7;
     }
 
-    // 2) 在字节级精确搜索 ImageData 头部与像素起始偏移
-    const dataMarkerIdx = findAsciiBytes(raw, 'Content-Description: ImageData');
-    if (dataMarkerIdx < 0) {
-      throw new Error('未能在 .scn 文件中找到 ImageData 像素数据块。');
-    }
-    let sepIdx = findAsciiBytes(raw, '\r\n\r\n', dataMarkerIdx);
-    let sepLen = 4;
-    if (sepIdx < 0 || sepIdx - dataMarkerIdx > 1200) {
-      sepIdx = findAsciiBytes(raw, '\n\n', dataMarkerIdx);
-      sepLen = 2;
-    }
-    if (sepIdx < 0) throw new Error('未能定位 ImageData 头部结束位置。');
-
-    const pixelStart = sepIdx + sepLen;
-    const pixelCount = width * height;
-    const expectedBytes = pixelCount * 2;
-    if (pixelStart + expectedBytes > raw.length) {
-      throw new Error(`ImageData 字节数不足 (${raw.length - pixelStart} < ${expectedBytes})。`);
+    if (!channels.length) {
+      throw new Error('未能在 .scn / .mscn 文件中找到有效的 ImageData 与 ImageHeader 数据块。');
     }
 
-    const view = new DataView(arrayBuffer, pixelStart, expectedBytes);
+    // 多通道 (.mscn) 时智能优选暗场化学发光 / 荧光通道，自动跳过 Colorimetric / White Epi 明场 Marker 通道
+    let chosen = channels[0];
+    if (channels.length > 1) {
+      const chemi = channels.find(ch =>
+        /chemi/i.test(ch.application) || /no\s*illumination/i.test(ch.excitation)
+      );
+      if (chemi) {
+        chosen = chemi;
+      } else {
+        const nonBright = channels.find(ch =>
+          !/colorimetric/i.test(ch.application) && !/white\s*(epi|trans)/i.test(ch.excitation)
+        );
+        chosen = nonBright || channels[channels.length - 1];
+      }
+    }
+
+    const view = new DataView(arrayBuffer, chosen.pixelStart, chosen.expectedBytes);
+    const pixelCount = chosen.width * chosen.height;
     const data = new Uint16Array(pixelCount);
     for (let i = 0; i < pixelCount; i++) {
-      data[i] = view.getUint16(i * 2, isLittle);
+      data[i] = view.getUint16(i * 2, chosen.isLittle);
+    }
+
+    const isMscn = channels.length > 1 || /\.mscn$/i.test(fileName);
+    const meta = { ...chosen.meta };
+    if (isMscn) {
+      meta.mscnTotalChannels = channels.length;
+      meta.mscnSelectedChannel = `Ch${chosen.index}: ${chosen.application || 'Dark-Field'}`;
     }
 
     return {
-      width,
-      height,
+      width: chosen.width,
+      height: chosen.height,
       data,
       bitDepth: 16,
-      dataCeiling,
-      fileFormat: 'biorad_scn',
-      formatLabel: 'Bio-Rad .scn (16-bit 原始线性)',
+      dataCeiling: chosen.dataCeiling,
+      fileFormat: isMscn ? 'biorad_mscn_dark' : 'biorad_scn',
+      formatLabel: isMscn
+        ? `Bio-Rad .mscn 暗场 Ch${chosen.index} (${chosen.application || '16-bit'})`
+        : 'Bio-Rad .scn (16-bit 原始线性)',
       isDisplayRGB: false,
       metadata: meta,
     };
@@ -2220,7 +2313,7 @@
     const ext = file.name.split('.').pop().toLowerCase();
     const buf = await file.arrayBuffer();
     let blot;
-    if (ext === 'scn') {
+    if (ext === 'scn' || ext === 'mscn') {
       blot = parseBioradScn(buf, file.name);
     } else if (ext === 'tif' || ext === 'tiff') {
       blot = await parseTiff(buf, file.name);
@@ -2658,65 +2751,19 @@
   }
 
   /**
-   * 探测裁剪膜上下边界，并根据膜边界与条带尺寸自动推荐最佳边缘厚度与滚动圆盘半径
+   * 依据四边绿框 [leftX, topY, rightX, botY]、条带尺寸与背景均匀度，综合计算最佳边缘厚度与滚动圆盘半径
    */
-  function detectMembraneAndAutoParams(blot, sig, bands, rawBandHeights, madRef) {
-    const w = blot.width;
+  function recomputeAutoParamsFromMembrane(blot, bands, membrane, rawBandHeights, bgDiag = null) {
     const h = blot.height;
-    const bxMin = Math.min(...bands.map(b => b.x0));
-    const bxMax = Math.max(...bands.map(b => b.x1));
-    const byMin = Math.min(...bands.map(b => b.y0));
-    const byMax = Math.max(...bands.map(b => b.y1));
+    const w = blot.width;
+    const memTopY = membrane.topY;
+    const memBotY = membrane.botY;
+    const memLeftX = membrane.leftX ?? 0;
+    const memRightX = membrane.rightX ?? (w - 1);
+    const memHeight = Math.max(1, memBotY - memTopY + 1);
+    const memWidth = Math.max(1, memRightX - memLeftX + 1);
+    const memShortSide = Math.min(memHeight, memWidth);
 
-    let memTopY = 0;
-    let memBotY = h - 1;
-    let hasCroppedMembrane = false;
-
-    const scanY0 = Math.max(0, byMin - 120);
-    const scanY1 = Math.min(h - 1, byMax + 120);
-    const scanH = scanY1 - scanY0 + 1;
-    const memProf = new Float64Array(scanH);
-    const sampleX0 = Math.max(0, bxMin - 10);
-    const sampleX1 = Math.min(w - 1, bxMax + 10);
-
-    for (let y = scanY0; y <= scanY1; y++) {
-      const rowS = [];
-      const rOff = y * w;
-      for (let x = sampleX0; x <= sampleX1; x += 2) rowS.push(sig[rOff + x]);
-      memProf[y - scanY0] = percentileFromArray(rowS, 0.20);
-    }
-    const memSmooth = gaussianSmooth1D(memProf, 1.2);
-
-    const nearMem = [];
-    for (let d = 2; d <= 5; d++) {
-      if (byMin - d >= scanY0) nearMem.push(memSmooth[byMin - d - scanY0]);
-      if (byMax + d <= scanY1) nearMem.push(memSmooth[byMax + d - scanY0]);
-    }
-    const memBg = nearMem.length ? percentileFromArray(nearMem, 0.5) : memSmooth[0];
-
-    const farVals = [];
-    for (let i = 0; i < Math.min(20, scanH); i++) farVals.push(memSmooth[i]);
-    for (let i = Math.max(0, scanH - 20); i < scanH; i++) farVals.push(memSmooth[i]);
-    const farBg = percentileFromArray(farVals, 0.35);
-
-    const stepHeight = memBg - farBg;
-    const noiseFloor = Math.max(blot.bitDepth === 16 ? 25.0 : 2.5, (madRef || 5) * 2.5);
-    if (stepHeight > noiseFloor) {
-      hasCroppedMembrane = true;
-      const edgeLevel = farBg + stepHeight * 0.45;
-      let tY = scanY0;
-      for (let y = byMin - 1; y >= scanY0; y--) {
-        if (memSmooth[y - scanY0] < edgeLevel) { tY = y + 2; break; }
-      }
-      let bY = scanY1;
-      for (let y = byMax + 1; y <= scanY1; y++) {
-        if (memSmooth[y - scanY0] < edgeLevel) { bY = y - 2; break; }
-      }
-      memTopY = Math.max(0, Math.min(byMin, tY));
-      memBotY = Math.min(h - 1, Math.max(byMax, bY));
-    }
-
-    const memHeight = memBotY - memTopY + 1;
     let minAvailTop = 9999;
     let minAvailBot = 9999;
     for (const b of bands) {
@@ -2724,7 +2771,7 @@
       minAvailBot = Math.min(minAvailBot, Math.max(0, memBotY - b.y1));
     }
     const uniH = bands.length ? (bands[0].y1 - bands[0].y0 + 1) : 18;
-    const idealRim = Math.max(3, Math.min(8, Math.round(uniH * 0.26)));
+    const idealRim = Math.max(3, Math.min(10, Math.round(uniH * 0.25)));
     let autoRim;
     if (minAvailTop >= 3 && minAvailBot >= 3) {
       autoRim = Math.max(3, Math.min(idealRim, Math.min(minAvailTop, minAvailBot)));
@@ -2738,20 +2785,344 @@
         ? percentileFromArray(rawBandHeights, 0.75)
         : Math.max(8, uniH - 4)
     );
+
+    const hasUneven = bgDiag ? !!bgDiag.hasUnevenBg : false;
+    const isLarge = bgDiag ? !!bgDiag.isLargeMembrane : (memHeight >= Math.max(uniH * 4.0, 140 * (h / 1100)));
+
+    // 滚动圆盘半径同时参考条带高度、四边绿框短边 min(宽, 高) 以及是否存在剧烈阴影渐变
+    const rMin = Math.max(6, Math.ceil(bandHReal * 0.88));
     let autoDiskRadius;
-    if (hasCroppedMembrane && memHeight < h * 0.6) {
-      const rMin = Math.max(6, Math.ceil(bandHReal * 0.85));
-      const rMax = Math.max(rMin, Math.min(Math.round(bandHReal * 2.2), Math.floor(memHeight * 0.42)));
+    if (membrane.hasCroppedMembrane && !isLarge) {
+      const rMax = Math.max(rMin, Math.min(Math.round(bandHReal * 2.2), Math.floor(memShortSide * 0.42)));
       autoDiskRadius = Math.max(rMin, Math.min(rMax, Math.round(bandHReal * 1.15)));
+    } else if (hasUneven) {
+      // 大膜且存在波浪形不均匀阴影：半径紧跟阴影起伏（约 1.35x 条带高，同时不超膜短边 40%）
+      const rMax = Math.max(rMin, Math.min(48, Math.floor(memShortSide * 0.40)));
+      autoDiskRadius = Math.max(rMin, Math.min(rMax, Math.round(bandHReal * 1.35)));
     } else {
-      autoDiskRadius = Math.max(14, Math.min(55, Math.round(bandHReal * 1.5)));
+      const rMax = Math.max(rMin, Math.min(58, Math.floor(memShortSide * 0.44)));
+      autoDiskRadius = Math.max(rMin, Math.min(rMax, Math.round(bandHReal * 1.60)));
     }
 
+    return { autoRim, autoDiskRadius, bandHReal: Math.round(bandHReal) };
+  }
+
+  /**
+   * 诊断膜形态（裁剪窄膜 vs 整张大膜）、绿框内背景不均/阴影渐变、以及条带上下紧贴杂带情况，自动推荐最佳背景扣除算法
+   */
+  function diagnoseAndRecommendBgMethod(blot, sig, bands, membrane, bandHReal) {
+    const w = blot.width;
+    const h = blot.height;
+    const scaleNorm = h / 1100;
+    const memL = membrane.leftX ?? 0;
+    const memR = membrane.rightX ?? (w - 1);
+    const memT = membrane.topY;
+    const memB = membrane.botY;
+    const memW = Math.max(1, memR - memL + 1);
+    const memH = Math.max(1, memB - memT + 1);
+    const uniH = bands.length ? (bands[0].y1 - bands[0].y0 + 1) : 18;
+
+    // 1) 膜形态判断：整张大膜/宽幅膜 vs 裁剪条状窄膜
+    const isLargeMembrane = (memH >= Math.max(uniH * 4.0, 145 * scaleNorm)) && (memW >= 90 * scaleNorm);
+
+    // 2) 评估每个条带的净峰高及上下边缘背景特征（检测背景不均与紧邻杂带）
+    const laneTopMeds = [];
+    const laneBotMeds = [];
+    const laneNetPeaks = [];
+    let adjacentHits = 0;
+    const checkRim = Math.max(4, Math.min(12, Math.round(uniH * 0.35)));
+
+    for (const b of bands) {
+      const bx0 = Math.max(memL, b.x0);
+      const bx1 = Math.min(memR, b.x1);
+      const topY0 = Math.max(memT, b.y0 - checkRim);
+      const botY1 = Math.min(memB, b.y1 + checkRim);
+      const topPx = [];
+      const botPx = [];
+      for (let y = topY0; y < b.y0; y++) {
+        const rOff = y * w;
+        for (let x = bx0; x <= bx1; x++) topPx.push(sig[rOff + x]);
+      }
+      for (let y = b.y1 + 1; y <= botY1; y++) {
+        const rOff = y * w;
+        for (let x = bx0; x <= bx1; x++) botPx.push(sig[rOff + x]);
+      }
+      const tMed = topPx.length ? percentileFromArray(topPx, 0.5) : 0;
+      const bMed = botPx.length ? percentileFromArray(botPx, 0.5) : 0;
+      const tP90 = topPx.length ? percentileFromArray(topPx, 0.90) : tMed;
+      const bP90 = botPx.length ? percentileFromArray(botPx, 0.90) : bMed;
+      const cleanRef = (topPx.length && botPx.length) ? Math.min(tMed, bMed) : (topPx.length ? tMed : bMed);
+
+      let bMax = cleanRef;
+      for (let y = b.y0; y <= b.y1; y++) {
+        const rOff = y * w;
+        for (let x = bx0; x <= bx1; x++) if (sig[rOff + x] > bMax) bMax = sig[rOff + x];
+      }
+      const netPk = Math.max(1, bMax - cleanRef);
+      laneNetPeaks.push(netPk);
+      if (topPx.length) laneTopMeds.push(tMed);
+      if (botPx.length) laneBotMeds.push(bMed);
+
+      // 检测蓝框正上方或正下方紧贴区域是否存在显著杂带突起（扩展检查到外侧 1.1x 框高内）
+      const extSpan = Math.max(checkRim + 4, Math.round(uniH * 0.9));
+      const extTop0 = Math.max(memT, b.y0 - extSpan);
+      const extBot1 = Math.min(memB, b.y1 + extSpan);
+      const extPx = [];
+      for (let y = extTop0; y < b.y0 - 1; y++) {
+        const rOff = y * w;
+        for (let x = bx0; x <= bx1; x += 2) extPx.push(sig[rOff + x]);
+      }
+      for (let y = b.y1 + 2; y <= extBot1; y++) {
+        const rOff = y * w;
+        for (let x = bx0; x <= bx1; x += 2) extPx.push(sig[rOff + x]);
+      }
+      const extP92 = extPx.length ? percentileFromArray(extPx, 0.92) : cleanRef;
+      if ((Math.max(tP90, bP90) - cleanRef) > netPk * 0.14 || (extP92 - cleanRef) > netPk * 0.18) {
+        adjacentHits++;
+      }
+    }
+
+    const meanBandPeak = laneNetPeaks.length
+      ? laneNetPeaks.reduce((s, v) => s + v, 0) / laneNetPeaks.length
+      : 1000;
+    const hasAdjacentBands = bands.length > 0 && (adjacentHits >= Math.max(1, Math.ceil(bands.length * 0.45)));
+
+    // 3) 采样绿框内部非条带区域的背景离散度（IQR = P85 - P15），识别阴影渐变与花斑
+    const bgSamples = [];
+    const stepX = Math.max(2, Math.floor(memW / 90));
+    const stepY = Math.max(2, Math.floor(memH / 90));
+    const padEx = Math.max(4, Math.round(uniH * 0.25));
+    for (let y = memT + 2; y <= memB - 2; y += stepY) {
+      const rOff = y * w;
+      for (let x = memL + 2; x <= memR - 2; x += stepX) {
+        let inBand = false;
+        for (const b of bands) {
+          if (x >= b.x0 - padEx && x <= b.x1 + padEx && y >= b.y0 - padEx && y <= b.y1 + padEx) {
+            inBand = true;
+            break;
+          }
+        }
+        if (!inBand) bgSamples.push(sig[rOff + x]);
+      }
+    }
+    const bgP15 = bgSamples.length ? percentileFromArray(bgSamples, 0.15) : 0;
+    const bgP85 = bgSamples.length ? percentileFromArray(bgSamples, 0.85) : 0;
+    const bgIQR = Math.max(0, bgP85 - bgP15);
+    const unevenRatio = bgIQR / Math.max(meanBandPeak, 1);
+
+    const allRimMeds = laneTopMeds.concat(laneBotMeds);
+    const laneBgSpread = allRimMeds.length >= 2
+      ? (Math.max(...allRimMeds) - Math.min(...allRimMeds))
+      : 0;
+    const spreadRatio = laneBgSpread / Math.max(meanBandPeak, 1);
+
+    const absIqrThresh = blot.bitDepth === 16 ? 430 : 18;
+    const hasUnevenBg = unevenRatio >= 0.082 || spreadRatio >= 0.11 || bgIQR >= absIqrThresh;
+
+    // 4) 综合自动算法决策
+    const tags = [];
+    tags.push({ text: isLargeMembrane ? `整张大膜 (${memW}×${memH})` : `裁剪窄膜 (${memW}×${memH})`, cls: isLargeMembrane ? 'warn' : 'good' });
+    if (hasUnevenBg) tags.push({ text: '背景不均 / 阴影渐变', cls: 'warn' });
+    else tags.push({ text: '背景均匀洁净', cls: 'good' });
+    if (hasAdjacentBands) tags.push({ text: '条带上下紧贴杂带', cls: 'warn' });
+
+    const useRolling = isLargeMembrane || hasUnevenBg || (hasAdjacentBands && memH >= bandHReal * 2.5);
+    const recommendedMethod = useRolling ? 'rolling_disk' : 'local_rim';
+
     return {
-      membrane: { topY: memTopY, botY: memBotY, height: memHeight, hasCroppedMembrane },
-      autoRim,
-      autoDiskRadius,
-      bandHReal: Math.round(bandHReal),
+      recommendedMethod,
+      isLargeMembrane,
+      hasUnevenBg,
+      hasAdjacentBands,
+      bgIQR: Math.round(bgIQR),
+      unevenRatio: Number(unevenRatio.toFixed(3)),
+      tags,
+    };
+  }
+
+  /**
+   * 完整四边绿框 [leftX, topY, rightX, botY] 自动探测（支持横窄膜、竖大膜、整张大膜）+ 智能算法与参数推荐
+   */
+  function detectMembraneAndAutoParams(blot, sig, bands, rawBandHeights, madRef) {
+    const w = blot.width;
+    const h = blot.height;
+    const bxMin = Math.min(...bands.map(b => b.x0));
+    const bxMax = Math.max(...bands.map(b => b.x1));
+    const byMin = Math.min(...bands.map(b => b.y0));
+    const byMax = Math.max(...bands.map(b => b.y1));
+    const bandSpanH = Math.max(10, byMax - byMin + 1);
+    const bandSpanW = Math.max(20, bxMax - bxMin + 1);
+
+    // 默认绿框回退值（整张全屏无白底载物板图时使用）
+    let memLeftX = Math.max(0, bxMin - Math.max(28, Math.round(bandSpanW * 0.15)));
+    let memRightX = Math.min(w - 1, bxMax + Math.max(28, Math.round(bandSpanW * 0.15)));
+    let memTopY = Math.max(0, byMin - Math.max(18, Math.round(bandSpanH * 0.9)));
+    let memBotY = Math.min(h - 1, byMax + Math.max(18, Math.round(bandSpanH * 0.9)));
+    let hasCroppedMembrane = false;
+
+    // 在降采样图上用「主条带泛洪膜连通域 + 行/列覆盖率去毛刺」精确提取完整四边膜矩形
+    const sc = Math.max(1, Math.floor(Math.max(w, h) / 700));
+    const dw = Math.max(16, Math.floor(w / sc));
+    const dh = Math.max(16, Math.floor(h / sc));
+    const small = new Float64Array(dw * dh);
+    for (let sy = 0; sy < dh; sy++) {
+      const oy = Math.min(h - 1, sy * sc);
+      const rOff = oy * w;
+      for (let sx = 0; sx < dw; sx++) small[sy * dw + sx] = sig[rOff + Math.min(w - 1, sx * sc)];
+    }
+
+    const mx = dh > 120 ? Math.floor(dw * 0.04) : 0;
+    const my = dh > 120 ? Math.floor(dh * 0.04) : 0;
+    const plateSamples = [];
+    for (let sy = my; sy < dh - my; sy += 2) {
+      const rOff = sy * dw;
+      for (let sx = mx; sx < dw - mx; sx += 2) plateSamples.push(small[rOff + sx]);
+    }
+    const plateP50 = percentileFromArray(plateSamples, 0.50);
+    const plateDev = plateSamples.map(v => Math.abs(v - plateP50));
+    const plateMad = percentileFromArray(plateDev, 0.50) + 1e-6;
+
+    // 以所有条带框中心点作为种子，同时在条带周边局部估算膜自身底色
+    const seedX = Math.max(mx + 1, Math.min(dw - mx - 2, Math.round(((bxMin + bxMax) * 0.5) / sc)));
+    const seedY = Math.max(my + 1, Math.min(dh - my - 2, Math.round(((byMin + byMax) * 0.5) / sc)));
+    const locR = Math.max(30, Math.round(Math.min(dw, dh) * 0.09));
+    const locMem = [];
+    for (let sy = Math.max(my, seedY - locR); sy <= Math.min(dh - my - 1, seedY + locR); sy++) {
+      const rOff = sy * dw;
+      for (let sx = Math.max(mx, seedX - locR); sx <= Math.min(dw - mx - 1, seedX + locR); sx++) {
+        const v = small[rOff + sx];
+        if (v > plateP50 + 3.0 * 1.4826 * plateMad) locMem.push(v);
+      }
+    }
+    const memFloor = locMem.length > 20 ? percentileFromArray(locMem, 0.25) : plateP50;
+    const memStep = memFloor - plateP50;
+    const minStep = Math.max(blot.bitDepth === 16 ? 28.0 : 3.0, 4.0 * 1.4826 * plateMad);
+
+    if (memStep > minStep) {
+      const memThresh = plateP50 + Math.max(
+        blot.bitDepth === 16 ? 22.0 : 2.5,
+        Math.min(memStep * 0.42, 4.5 * 1.4826 * plateMad + memStep * 0.22)
+      );
+      const mMask = new Uint8Array(dw * dh);
+      for (let sy = Math.max(1, my); sy < dh - Math.max(1, my); sy++) {
+        const rOff = sy * dw;
+        for (let sx = Math.max(1, mx); sx < dw - Math.max(1, mx); sx++) {
+          const idx = rOff + sx;
+          const avg = (small[idx] + small[idx - 1] + small[idx + 1] + small[idx - dw] + small[idx + dw]) * 0.2;
+          if (avg > memThresh) mMask[idx] = 1;
+        }
+      }
+
+      // 从全部条带中心同时作为 BFS 种子泛洪，准确拿到整块裁剪膜（不论窄膜还是竖大膜）
+      const vis = new Uint8Array(dw * dh);
+      const q = new Int32Array(dw * dh);
+      let hd = 0, tl = 0;
+      for (const b of bands) {
+        const sx = Math.max(1, Math.min(dw - 2, Math.round(((b.x0 + b.x1) * 0.5) / sc)));
+        const sy = Math.max(1, Math.min(dh - 2, Math.round(((b.y0 + b.y1) * 0.5) / sc)));
+        const sIdx = sy * dw + sx;
+        if (mMask[sIdx] && !vis[sIdx]) { vis[sIdx] = 1; q[tl++] = sIdx; }
+      }
+
+      const rowCounts = new Int32Array(dh);
+      const colCounts = new Int32Array(dw);
+      let cMinX = dw, cMaxX = 0, cMinY = dh, cMaxY = 0, memArea = 0;
+      while (hd < tl) {
+        const cur = q[hd++];
+        const cy = Math.floor(cur / dw);
+        const cx = cur - cy * dw;
+        memArea++;
+        rowCounts[cy]++;
+        colCounts[cx]++;
+        if (cx < cMinX) cMinX = cx;
+        if (cx > cMaxX) cMaxX = cx;
+        if (cy < cMinY) cMinY = cy;
+        if (cy > cMaxY) cMaxY = cy;
+        const nbs = [cur - 1, cur + 1, cur - dw, cur + dw];
+        for (const nb of nbs) {
+          if (nb >= 0 && nb < dw * dh && mMask[nb] && !vis[nb]) {
+            vis[nb] = 1;
+            q[tl++] = nb;
+          }
+        }
+      }
+
+      if (memArea > 120 && (cMaxX - cMinX) < dw * 0.90 && (cMaxY - cMinY) < dh * 0.90) {
+        hasCroppedMembrane = true;
+        let maxRowC = 0, maxColC = 0;
+        for (let y = cMinY; y <= cMaxY; y++) if (rowCounts[y] > maxRowC) maxRowC = rowCounts[y];
+        for (let x = cMinX; x <= cMaxX; x++) if (colCounts[x] > maxColC) maxColC = colCounts[x];
+
+        // 1) 采用高覆盖率初筛（>= 85% 宽/高），先剔除手工斜剪膜导致的梯形突出尖角
+        let tY = cMinY, bY = cMaxY, lX = cMinX, rX = cMaxX;
+        for (let y = cMinY; y <= cMaxY; y++) { if (rowCounts[y] >= maxRowC * 0.85) { tY = y; break; } }
+        for (let y = cMaxY; y >= cMinY; y--) { if (rowCounts[y] >= maxRowC * 0.85) { bY = y; break; } }
+        for (let x = cMinX; x <= cMaxX; x++) { if (colCounts[x] >= maxColC * 0.85) { lX = x; break; } }
+        for (let x = cMaxX; x >= cMinX; x--) { if (colCounts[x] >= maxColC * 0.85) { rX = x; break; } }
+
+        // 2) 最大内接纯膜逐边收紧校验：反复检查四条边在膜掩码内的覆盖纯度（需 >= 95%），
+        // 确保即使裁膜两边不等宽或旋转拉平后有斜切边，绿框四个角也 100% 全部落在膜内（且不切入蓝框条带）
+        const bMinXs = Math.floor(bxMin / sc), bMaxXs = Math.ceil(bxMax / sc);
+        const bMinYs = Math.floor(byMin / sc), bMaxYs = Math.ceil(byMax / sc);
+        const edgePurityH = (y, x0, x1) => {
+          let hit = 0, tot = Math.max(1, x1 - x0 + 1);
+          const rOff = y * dw;
+          for (let x = x0; x <= x1; x++) if (vis[rOff + x]) hit++;
+          return hit / tot;
+        };
+        const edgePurityV = (x, y0, y1) => {
+          let hit = 0, tot = Math.max(1, y1 - y0 + 1);
+          for (let y = y0; y <= y1; y++) if (vis[y * dw + x]) hit++;
+          return hit / tot;
+        };
+
+        for (let iter = 0; iter < 40; iter++) {
+          let shrunk = false;
+          if (tY < bMinYs && edgePurityH(tY, lX, rX) < 0.95) { tY++; shrunk = true; }
+          if (bY > bMaxYs && edgePurityH(bY, lX, rX) < 0.95) { bY--; shrunk = true; }
+          if (lX < bMinXs && edgePurityV(lX, tY, bY) < 0.95) { lX++; shrunk = true; }
+          if (rX > bMaxXs && edgePurityV(rX, tY, bY) < 0.95) { rX--; shrunk = true; }
+          if (!shrunk) break;
+        }
+
+        // 3) 额外安全向内收缩裕量，使绿框稳稳内嵌于膜边界之内（不切入蓝框）
+        const insetY = Math.max(3, Math.round(h * 0.0038));
+        const insetX = Math.max(4, Math.round(w * 0.0038));
+        memLeftX = Math.min(bxMin, Math.max(0, lX * sc + insetX));
+        memRightX = Math.max(bxMax, Math.min(w - 1, (rX + 1) * sc - insetX));
+        memTopY = Math.min(byMin, Math.max(0, tY * sc + insetY));
+        memBotY = Math.max(byMax, Math.min(h - 1, (bY + 1) * sc - insetY));
+      }
+    }
+
+    const membrane = {
+      leftX: Math.max(0, Math.round(memLeftX)),
+      rightX: Math.min(w - 1, Math.round(memRightX)),
+      topY: Math.max(0, Math.round(memTopY)),
+      botY: Math.min(h - 1, Math.round(memBotY)),
+      autoLeftX: Math.max(0, Math.round(memLeftX)),
+      autoRightX: Math.min(w - 1, Math.round(memRightX)),
+      autoTopY: Math.max(0, Math.round(memTopY)),
+      autoBotY: Math.min(h - 1, Math.round(memBotY)),
+      width: Math.max(1, Math.round(memRightX) - Math.round(memLeftX) + 1),
+      height: Math.max(1, Math.round(memBotY) - Math.round(memTopY) + 1),
+      hasCroppedMembrane,
+      manualAdjusted: false,
+    };
+
+    const bandHRealEst = Math.max(
+      6,
+      rawBandHeights && rawBandHeights.length ? percentileFromArray(rawBandHeights, 0.75) : 16
+    );
+    const bgDiag = diagnoseAndRecommendBgMethod(blot, sig, bands, membrane, bandHRealEst);
+    const autoParams = recomputeAutoParamsFromMembrane(blot, bands, membrane, rawBandHeights, bgDiag);
+
+    return {
+      membrane,
+      bgDiag,
+      autoRim: autoParams.autoRim,
+      autoDiskRadius: autoParams.autoDiskRadius,
+      bandHReal: autoParams.bandHReal,
     };
   }
 
@@ -3147,6 +3518,7 @@
       bands,
       uniSize: { w: uniW, h: uniH },
       membrane: autoInfo.membrane,
+      bgDiag: autoInfo.bgDiag,
       autoRim: autoInfo.autoRim,
       autoDiskRadius: autoInfo.autoDiskRadius,
       bandHReal: autoInfo.bandHReal,
@@ -3156,17 +3528,28 @@
 
   /**
    * 2D 滚动圆盘形态学灰度开运算 (grey_opening = dilation(erosion(img, disk), disk))
-   * 仅在条带群外扩区域计算；若区域较大自动 2x 降采样加速，保证流畅交互。
+   * 严格限制在四边绿框 [mem.leftX, mem.topY, mem.rightX, mem.botY] 内滚动，彻底杜绝圆盘滚出膜外踩载物板。
    */
-  function computeRollingDiskBackground(sig, w, h, bands, radius) {
+  function computeRollingDiskBackground(sig, w, h, bands, radius, membrane = null) {
     if (!bands.length) return null;
     const pad = radius * 2;
-    const ax0 = Math.max(0, Math.min(...bands.map(b => b.x0)) - pad);
-    const ay0 = Math.max(0, Math.min(...bands.map(b => b.y0)) - pad);
-    const ax1 = Math.min(w, Math.max(...bands.map(b => b.x1)) + pad + 1);
-    const ay1 = Math.min(h, Math.max(...bands.map(b => b.y1)) + pad + 1);
-    const sw = ax1 - ax0;
-    const sh = ay1 - ay0;
+    const memL = membrane ? Math.max(0, membrane.leftX ?? 0) : 0;
+    const memR = membrane ? Math.min(w - 1, membrane.rightX ?? (w - 1)) : (w - 1);
+    const memT = membrane ? Math.max(0, membrane.topY) : 0;
+    const memB = membrane ? Math.min(h - 1, membrane.botY) : (h - 1);
+
+    const bx0 = Math.min(...bands.map(b => b.x0));
+    const by0 = Math.min(...bands.map(b => b.y0));
+    const bx1 = Math.max(...bands.map(b => b.x1));
+    const by1 = Math.max(...bands.map(b => b.y1));
+
+    // 确保计算区既包含全部条带蓝框，又尽量严格停留在四边绿框内部
+    const ax0 = Math.min(bx0, Math.max(memL, bx0 - pad));
+    const ay0 = Math.min(by0, Math.max(memT, by0 - pad));
+    const ax1 = Math.max(bx1 + 1, Math.min(memR + 1, bx1 + pad + 1));
+    const ay1 = Math.max(by1 + 1, Math.min(memB + 1, by1 + pad + 1));
+    const sw = Math.max(4, ax1 - ax0);
+    const sh = Math.max(4, ay1 - ay0);
 
     // 当像素数 * 半径平方较大时采用 2x 下采样计算低频背景曲面再双线性插值回原尺寸
     const ops = sw * sh * radius * radius;
@@ -3259,7 +3642,7 @@
     const memBot = membrane ? Math.min(h - 1, membrane.botY) : (h - 1);
 
     const rdSurface = bgMethod === 'rolling_disk'
-      ? computeRollingDiskBackground(sig, w, h, bands, diskRadius)
+      ? computeRollingDiskBackground(sig, w, h, bands, diskRadius, membrane)
       : null;
 
     const lanes = bands.map((b, idx) => {
@@ -3394,13 +3777,16 @@
       bands: [],
       quant: null,
       membrane: null,
+      bgDiag: null,
       autoStats: null, // { autoRim, autoDiskRadius, bandHReal }
       selectedBandIdx: -1,
       offscreenCanvas: null,
       needsFocus: false,
+      pendingRotateDeg: null,
+      hoverMemEdge: null, // 'top' | 'bot' | 'left' | 'right' | null
       view: { scale: 1, tx: 0, ty: 0 },
-      display: { invert: true, showRim: true, showMem: true, showSat: true, lowPct: 5, highPct: 99.8, gamma: 1.0 },
-      params: { bgMethod: 'local_rim', expectedLanes: '', rimThickness: 5, diskRadius: 18, polarityMode: 'auto', relRefIndex: 0, autoDeskew: true, rotateDeg: 0 },
+      display: { invert: true, showRim: true, showMem: true, showSat: true, lowPct: 5, highPos: 20, gamma: 1.0 },
+      params: { bgMethod: 'local_rim', autoBgMethod: true, expectedLanes: '', rimThickness: 5, diskRadius: 18, polarityMode: 'auto', relRefIndex: 0, autoDeskew: true, rotateDeg: 0 },
       lastRoi: null,
     };
   }
@@ -3417,7 +3803,7 @@
       sampleLabels: [],
       oldVolumes: [],
       alignMode: 'mean', // 'mean' | 'ref_lane' | 'max_cap'
-      targetVol: 10,
+      targetVol: 4,
       refLaneIdx: 0,
       wellLimit: 20,
       totalVol: '',
@@ -3484,9 +3870,26 @@
     samples.sort((a, b) => a - b);
 
     const lowIdx = Math.min(samples.length - 1, Math.max(0, Math.floor(samples.length * (display.lowPct / 100))));
-    const highIdx = Math.min(samples.length - 1, Math.max(lowIdx + 1, Math.floor(samples.length * (display.highPct / 100))));
     const vmin = samples[lowIdx];
-    const vmax = Math.max(vmin + 1e-6, samples[highIdx]);
+
+    // 调优白场灵敏度映射：默认 highPos=20 位于左侧（对应 99.8% 默认清晰视角），
+    // 向左 [0..20] 柔和拉亮弱带，向右 [20..100] 使用更响应灵敏的 t^1.15 曲线，滚轮轻滚几格即可明显看到变化
+    const pos = Math.max(0, Math.min(100, Number(display.highPos ?? 20)));
+    const vSoftMin = samples[Math.min(samples.length - 1, Math.max(lowIdx + 1, Math.floor(samples.length * 0.90)))];
+    const vDefaultHigh = samples[Math.min(samples.length - 1, Math.max(lowIdx + 1, Math.floor(samples.length * 0.998)))];
+    let sigMax = vDefaultHigh;
+    for (let i = 0; i < sig.length; i += step) if (sig[i] > sigMax) sigMax = sig[i];
+    const vExtendedMax = Math.max(sigMax * 1.85, vDefaultHigh * 4.5, vmin + 10);
+
+    let vmax;
+    if (pos <= 20) {
+      const t = pos / 20;
+      vmax = vSoftMin + (vDefaultHigh - vSoftMin) * t;
+    } else {
+      const t = (pos - 20) / 80;
+      vmax = vDefaultHigh + (vExtendedMax - vDefaultHigh) * Math.pow(t, 1.15);
+    }
+    vmax = Math.max(vmin + 1e-6, vmax);
     const invSpan = 1 / (vmax - vmin);
     const gamma = display.gamma;
 
@@ -3580,29 +3983,117 @@
     if (!slot.blot || !slot.offscreenCanvas) return;
 
     const { scale, tx, ty } = slot.view;
+    const isRotatePreview = slot.pendingRotateDeg !== null;
+    const deltaDeg = isRotatePreview ? (slot.pendingRotateDeg - (slot.blot.appliedRotationDeg || 0)) : 0;
+
     ctx.save();
     ctx.translate(tx, ty);
     ctx.scale(scale, scale);
-    ctx.imageSmoothingEnabled = scale < 2.5;
+    if (isRotatePreview && Math.abs(deltaDeg) >= 0.01) {
+      const cxImg = (slot.blot.width - 1) * 0.5;
+      const cyImg = (slot.blot.height - 1) * 0.5;
+      ctx.translate(cxImg, cyImg);
+      ctx.rotate(deltaDeg * Math.PI / 180);
+      ctx.translate(-cxImg, -cyImg);
+    }
+    ctx.imageSmoothingEnabled = isRotatePreview || scale < 2.5;
     ctx.drawImage(slot.offscreenCanvas, 0, 0);
     ctx.restore();
 
-    // 绘制裁剪膜上下边界（绿色点虚线，直观确认背景带绝不落出膜外）
+    // 正在调整歪膜角度实时预览时：仅绘制水平校准辅助网格线与角度提示，不重算、不画旧框，保证 60fps 零卡顿
+    if (isRotatePreview) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 4]);
+      const stepY = Math.max(36, Math.round(ch / 8));
+      for (let y = stepY; y < ch; y += stepY) {
+        ctx.beginPath();
+        ctx.moveTo(0, y); ctx.lineTo(cw, y);
+        ctx.stroke();
+      }
+      // 中央醒目水平主基准线
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, ch / 2); ctx.lineTo(cw, ch / 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 顶部居中预览角标
+      const txt = `实时旋转预览：${slot.pendingRotateDeg >= 0 ? '+' : ''}${slot.pendingRotateDeg.toFixed(1)}°（停止调整后自动计算，或点击「立即计算」）`;
+      ctx.save();
+      ctx.font = '700 12.5px -apple-system, "Microsoft YaHei", sans-serif';
+      const tw = ctx.measureText(txt).width + 24;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      roundRectPath(ctx, (cw - tw) / 2, 12, tw, 30, 8);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, cw / 2, 27);
+      ctx.restore();
+      return;
+    }
+
+    // 绘制完整四边绿色膜边界框（上 / 下 / 左 / 右 4 条可拖拽虚线，同时约束 Local Rim 与 Rolling Disk 绝不越出膜外）
     const mem = slot.membrane;
     const memTop = mem ? mem.topY : 0;
     const memBot = mem ? mem.botY : (slot.blot.height - 1);
-    if (slot.display.showMem && mem && mem.hasCroppedMembrane) {
+    const memLeft = mem ? (mem.leftX ?? 0) : 0;
+    const memRight = mem ? (mem.rightX ?? (slot.blot.width - 1)) : (slot.blot.width - 1);
+    if (slot.display.showMem && mem) {
       const yTopScr = memTop * scale + ty;
       const yBotScr = (memBot + 1) * scale + ty;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(0, yTopScr); ctx.lineTo(cw, yTopScr);
-      ctx.moveTo(0, yBotScr); ctx.lineTo(cw, yBotScr);
-      ctx.stroke();
-      ctx.restore();
+      const xLeftScr = memLeft * scale + tx;
+      const xRightScr = (memRight + 1) * scale + tx;
+
+      const drawEdge = (edgeName, x1s, y1s, x2s, y2s) => {
+        const isActive = (state.interaction && state.interaction.type === ('drag_mem_' + edgeName))
+          || slot.hoverMemEdge === edgeName;
+        ctx.save();
+        ctx.strokeStyle = isActive ? '#059669' : 'rgba(16, 185, 129, 0.90)';
+        ctx.lineWidth = isActive ? 2.6 : 1.5;
+        ctx.setLineDash(isActive ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x1s, y1s); ctx.lineTo(x2s, y2s);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 四条边界虚线构成完整绿色矩形框
+      drawEdge('top', xLeftScr, yTopScr, xRightScr, yTopScr);
+      drawEdge('bot', xLeftScr, yBotScr, xRightScr, yBotScr);
+      drawEdge('left', xLeftScr, yTopScr, xLeftScr, yBotScr);
+      drawEdge('right', xRightScr, yTopScr, xRightScr, yBotScr);
+
+      // 四边中点迷你拖拽手柄胶囊
+      const drawPill = (edgeName, cxP, cyP, txt) => {
+        const isActive = (state.interaction && state.interaction.type === ('drag_mem_' + edgeName))
+          || slot.hoverMemEdge === edgeName;
+        ctx.save();
+        ctx.font = '700 10px -apple-system, "Microsoft YaHei", sans-serif';
+        const lw = ctx.measureText(txt).width + 10;
+        const lh = 16;
+        const lx = Math.max(4, Math.min(cw - lw - 4, cxP - lw / 2));
+        const ly = Math.max(4, Math.min(ch - lh - 4, cyP - lh / 2));
+        ctx.fillStyle = isActive ? '#047857' : 'rgba(5, 150, 105, 0.86)';
+        roundRectPath(ctx, lx, ly, lw, lh, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, lx + lw / 2, ly + lh / 2 + 0.5);
+        ctx.restore();
+      };
+
+      const midX = Math.max(40, Math.min(cw - 40, (xLeftScr + xRightScr) * 0.5));
+      const midY = Math.max(24, Math.min(ch - 24, (yTopScr + yBotScr) * 0.5));
+      drawPill('top', Math.max(58, Math.min(cw - 58, xLeftScr + 52)), yTopScr - 11, `▲ 上 Y=${memTop}`);
+      drawPill('bot', Math.max(76, Math.min(cw - 76, xLeftScr + 74)), yBotScr + 11, `▼ 下 Y=${memBot} (${memRight - memLeft + 1}×${memBot - memTop + 1})`);
+      drawPill('left', xLeftScr - 22, midY, `◀ 左`);
+      drawPill('right', xRightScr + 22, midY, `右 ▶`);
     }
 
     // 绘制条带框与局部背景带（严格裁剪在膜边界内）
@@ -3873,9 +4364,14 @@
     $('chkShowRim').checked = slot.display.showRim;
     $('chkShowMem').checked = slot.display.showMem;
     $('chkShowSat').checked = slot.display.showSat;
+    $('btnResetMem').disabled = !(hasBlot && slot.membrane);
     $('rngLow').value = slot.display.lowPct;
-    $('rngHigh').value = slot.display.highPct;
+    $('valLow').textContent = String(slot.display.lowPct);
+    const highPos = slot.display.highPos ?? 20;
+    $('rngHigh').value = highPos;
+    $('valHigh').textContent = Number(highPos).toFixed(highPos % 1 === 0 ? 0 : 1);
     $('rngGamma').value = slot.display.gamma;
+    $('valGamma').textContent = Number(slot.display.gamma).toFixed(2);
 
     // 同步参数控件及自动判定推荐标签
     $('selBgMethod').value = slot.params.bgMethod;
@@ -3884,7 +4380,10 @@
     $('inpDiskRadius').value = slot.params.diskRadius;
     $('selPolarity').value = slot.params.polarityMode;
     $('chkAutoDeskew').checked = slot.params.autoDeskew !== false;
-    $('inpRotateDeg').value = Number(slot.params.rotateDeg || 0).toFixed(2);
+    const shownRot = slot.pendingRotateDeg !== null ? slot.pendingRotateDeg : (slot.params.rotateDeg || 0);
+    $('inpRotateDeg').value = Number(shownRot).toFixed(1);
+    $('btnApplyRotate').style.display = slot.pendingRotateDeg !== null ? 'inline-flex' : 'none';
+    $('rotatePreviewBadge').classList.toggle('show', slot.pendingRotateDeg !== null);
     $('fieldRim').style.display = slot.params.bgMethod === 'local_rim' ? 'flex' : 'none';
     $('fieldDisk').style.display = slot.params.bgMethod === 'rolling_disk' ? 'flex' : 'none';
 
@@ -3911,6 +4410,8 @@
 
     const chipRim = $('chipAutoRim');
     const chipDisk = $('chipAutoDisk');
+    const chipBg = $('chipAutoBg');
+    const diagBar = $('bgDiagBar');
     if (slot.autoStats) {
       chipRim.style.display = 'inline-block';
       chipRim.textContent = `自动: ${slot.autoStats.autoRim}px`;
@@ -3919,6 +4420,18 @@
     } else {
       chipRim.style.display = 'none';
       chipDisk.style.display = 'none';
+    }
+    if (slot.bgDiag) {
+      const recName = slot.bgDiag.recommendedMethod === 'rolling_disk' ? '滚动圆盘法' : '局部边缘法';
+      chipBg.style.display = 'inline-block';
+      chipBg.textContent = `推荐: ${slot.bgDiag.recommendedMethod === 'rolling_disk' ? 'Disk' : 'Rim'}`;
+      diagBar.classList.add('show');
+      const tagsHtml = slot.bgDiag.tags.map(t => `<span class="diag-tag ${t.cls}">${escapeHtml(t.text)}</span>`).join('');
+      const isMatch = slot.params.bgMethod === slot.bgDiag.recommendedMethod;
+      $('bgDiagText').innerHTML = `<strong>${isMatch ? '已自动选用' : '建议切换'}：${recName}</strong>${tagsHtml}`;
+    } else {
+      chipBg.style.display = 'none';
+      diagBar.classList.remove('show');
     }
 
     // 更新基准泳道下拉选项
@@ -4171,13 +4684,17 @@
     slot.bands = res.bands;
     slot.lastRoi = res.roi;
     slot.membrane = res.membrane;
+    slot.bgDiag = res.bgDiag || null;
     slot.autoStats = {
       autoRim: res.autoRim,
       autoDiskRadius: res.autoDiskRadius,
       bandHReal: res.bandHReal,
       uniSize: res.uniSize,
     };
-    // 自动套用系统判定的最佳边缘厚度与滚动圆盘半径
+    // 自动套用系统诊断推荐的背景扣除算法与最佳边缘厚度 / 滚动圆盘半径
+    if (slot.params.autoBgMethod !== false && res.bgDiag && res.bgDiag.recommendedMethod) {
+      slot.params.bgMethod = res.bgDiag.recommendedMethod;
+    }
     slot.params.rimThickness = res.autoRim;
     slot.params.diskRadius = res.autoDiskRadius;
     slot.selectedBandIdx = -1;
@@ -4243,6 +4760,8 @@
       slot.autoStats = null;
       slot.selectedBandIdx = -1;
       slot.lastRoi = null;
+      slot.bgDiag = null;
+      slot.params.autoBgMethod = true;
 
       // 1) 自动检测裁剪条带是否倾斜，若开启自动拉平则先无损双线性拉平
       const skewDeg = estimateBlotSkewAngle(blot, slot.params.polarityMode);
@@ -4300,6 +4819,30 @@
       x: (sx - slot.view.tx) / slot.view.scale,
       y: (sy - slot.view.ty) / slot.view.scale,
     };
+  }
+
+  function hitTestMembrane(slot, sx, sy) {
+    if (!slot.display.showMem || !slot.membrane || slot.pendingRotateDeg !== null) return null;
+    const { scale, tx, ty } = slot.view;
+    const mem = slot.membrane;
+    const xL = (mem.leftX ?? 0) * scale + tx;
+    const xR = ((mem.rightX ?? (slot.blot.width - 1)) + 1) * scale + tx;
+    const yT = mem.topY * scale + ty;
+    const yB = (mem.botY + 1) * scale + ty;
+
+    const tol = 8;
+    const candidates = [];
+    if (sx >= xL - 36 && sx <= xR + 36) {
+      if (Math.abs(sy - yT) <= tol) candidates.push({ edge: 'top', d: Math.abs(sy - yT) });
+      if (Math.abs(sy - yB) <= tol) candidates.push({ edge: 'bot', d: Math.abs(sy - yB) });
+    }
+    if (sy >= yT - 24 && sy <= yB + 24) {
+      if (Math.abs(sx - xL) <= tol) candidates.push({ edge: 'left', d: Math.abs(sx - xL) });
+      if (Math.abs(sx - xR) <= tol) candidates.push({ edge: 'right', d: Math.abs(sx - xR) });
+    }
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => a.d - b.d);
+    return candidates[0].edge;
   }
 
   function hitTestBands(slot, sx, sy) {
@@ -4366,6 +4909,7 @@
       return;
     }
 
+    // 先检测是否命中蓝框或控制点；若未命中蓝框则检测是否命中绿色膜边界线（支持手动拖动绿框！）
     const hit = hitTestBands(slot, sx, sy);
     if (hit) {
       slot.selectedBandIdx = hit.idx;
@@ -4379,12 +4923,29 @@
         origBox: { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 },
       };
       syncSelectionHighlight();
-    } else {
-      slot.selectedBandIdx = -1;
-      state.interaction = { type: 'pan', startX: sx, startY: sy, origTx: slot.view.tx, origTy: slot.view.ty };
-      canvas.style.cursor = 'grabbing';
-      syncSelectionHighlight();
+      return;
     }
+
+    const memHit = hitTestMembrane(slot, sx, sy);
+    if (memHit) {
+      state.interaction = {
+        type: 'drag_mem_' + memHit,
+        startImgX: imgPt.x,
+        startImgY: imgPt.y,
+        origTopY: slot.membrane.topY,
+        origBotY: slot.membrane.botY,
+        origLeftX: slot.membrane.leftX ?? 0,
+        origRightX: slot.membrane.rightX ?? (slot.blot.width - 1),
+      };
+      canvas.style.cursor = (memHit === 'top' || memHit === 'bot') ? 'ns-resize' : 'ew-resize';
+      renderMainCanvas();
+      return;
+    }
+
+    slot.selectedBandIdx = -1;
+    state.interaction = { type: 'pan', startX: sx, startY: sy, origTx: slot.view.tx, origTy: slot.view.ty };
+    canvas.style.cursor = 'grabbing';
+    syncSelectionHighlight();
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -4404,10 +4965,20 @@
       }
       if (!state.interaction && state.toolMode === 'select') {
         const hit = hitTestBands(slot, sx, sy);
-        if (!hit) canvas.style.cursor = 'grab';
-        else if (hit.handle === 'move') canvas.style.cursor = 'move';
-        else if (hit.handle === 'nw' || hit.handle === 'se') canvas.style.cursor = 'nwse-resize';
-        else canvas.style.cursor = 'nesw-resize';
+        const memHit = hit ? null : hitTestMembrane(slot, sx, sy);
+        if (slot.hoverMemEdge !== memHit) {
+          slot.hoverMemEdge = memHit;
+          renderMainCanvas();
+        }
+        if (hit) {
+          if (hit.handle === 'move') canvas.style.cursor = 'move';
+          else if (hit.handle === 'nw' || hit.handle === 'se') canvas.style.cursor = 'nwse-resize';
+          else canvas.style.cursor = 'nesw-resize';
+        } else if (memHit) {
+          canvas.style.cursor = (memHit === 'top' || memHit === 'bot') ? 'ns-resize' : 'ew-resize';
+        } else {
+          canvas.style.cursor = 'grab';
+        }
       }
     }
 
@@ -4417,6 +4988,25 @@
     if (it.type === 'pan') {
       slot.view.tx = it.origTx + (sx - it.startX);
       slot.view.ty = it.origTy + (sy - it.startY);
+      renderMainCanvas();
+    } else if (it.type === 'drag_mem_top' || it.type === 'drag_mem_bot' || it.type === 'drag_mem_left' || it.type === 'drag_mem_right') {
+      const pt = screenToImage(slot, sx, sy);
+      const dx = Math.round(pt.x - it.startImgX);
+      const dy = Math.round(pt.y - it.startImgY);
+      const mem = slot.membrane;
+      if (it.type === 'drag_mem_top') {
+        mem.topY = Math.max(0, Math.min(mem.botY - 8, it.origTopY + dy));
+      } else if (it.type === 'drag_mem_bot') {
+        mem.botY = Math.min(slot.blot.height - 1, Math.max(mem.topY + 8, it.origBotY + dy));
+      } else if (it.type === 'drag_mem_left') {
+        mem.leftX = Math.max(0, Math.min((mem.rightX ?? (slot.blot.width - 1)) - 12, it.origLeftX + dx));
+      } else if (it.type === 'drag_mem_right') {
+        mem.rightX = Math.min(slot.blot.width - 1, Math.max((mem.leftX ?? 0) + 12, it.origRightX + dx));
+      }
+      mem.width = (mem.rightX ?? (slot.blot.width - 1)) - (mem.leftX ?? 0) + 1;
+      mem.height = mem.botY - mem.topY + 1;
+      mem.hasCroppedMembrane = true;
+      mem.manualAdjusted = true;
       renderMainCanvas();
     } else if (it.type === 'draw_roi' || it.type === 'draw_band') {
       const pt = screenToImage(slot, sx, sy);
@@ -4458,6 +5048,21 @@
 
     if (it.type === 'move_band' || it.type === 'resize_band') {
       recalcQuant(slot);
+    } else if (it.type === 'drag_mem_top' || it.type === 'drag_mem_bot' || it.type === 'drag_mem_left' || it.type === 'drag_mem_right') {
+      if (slot.blot && slot.membrane && slot.bands.length) {
+        const { sig } = buildSignalArray(slot.blot, slot.params.polarityMode);
+        const bH = slot.autoStats ? slot.autoStats.bandHReal : 16;
+        slot.bgDiag = diagnoseAndRecommendBgMethod(slot.blot, sig, slot.bands, slot.membrane, bH);
+        const upd = recomputeAutoParamsFromMembrane(slot.blot, slot.bands, slot.membrane, null, slot.bgDiag);
+        if (slot.autoStats) {
+          slot.autoStats.autoRim = upd.autoRim;
+          slot.autoStats.autoDiskRadius = upd.autoDiskRadius;
+        }
+        // 根据新绿框尺寸自动微调当前活动算法参数（避免超出膜范围）
+        slot.params.diskRadius = upd.autoDiskRadius;
+      }
+      recalcQuant(slot);
+      showToast(`已调整四边绿框：${slot.membrane.width}×${slot.membrane.height}px（自动圆盘半径 r=${slot.params.diskRadius}px）`);
     } else if (it.type === 'draw_roi') {
       const rx0 = Math.round(Math.min(it.startImgX, it.curImgX));
       const ry0 = Math.round(Math.min(it.startImgY, it.curImgY));
@@ -4708,7 +5313,7 @@
 
   function syncMultiCtrlLaneArrays(laneCount, preferredLabels = null) {
     const mc = state.multiCtrl;
-    const defaultOld = parseFloat($('inpMcUniformOldVol').value) || 10;
+    const defaultOld = Math.round((parseFloat($('inpMcUniformOldVol').value) || 4) * 10) / 10;
     while (mc.sampleLabels.length < laneCount) {
       const i = mc.sampleLabels.length;
       mc.sampleLabels.push((preferredLabels && preferredLabels[i]) || `Lane ${i + 1}`);
@@ -4794,6 +5399,7 @@
     };
     s.bands = srcSlot.bands.map(item => ({ ...item }));
     s.membrane = srcSlot.membrane ? { ...srcSlot.membrane } : null;
+    s.bgDiag = srcSlot.bgDiag ? { ...srcSlot.bgDiag, tags: (srcSlot.bgDiag.tags || []).map(t => ({ ...t })) } : null;
     s.autoStats = srcSlot.autoStats ? { ...srcSlot.autoStats } : null;
     s.display = { ...srcSlot.display };
     s.params = { ...srcSlot.params };
@@ -4913,7 +5519,7 @@
         sd = Math.sqrt(varSum / (vals.length - 1));
       }
       const cv = mean > 1e-9 ? (sd / mean) * 100 : 0;
-      const oldVol = Math.max(0.1, Number(mc.oldVolumes[laneIdx]) || 10);
+      const oldVol = Math.max(0.1, Math.round((Number(mc.oldVolumes[laneIdx]) || 4) * 10) / 10);
       // 综合单位体积蛋白表观浓度正比于 mean / oldVol，故达到单位蛋白量所需体积因子为 oldVol / mean
       const volFactor = oldVol / Math.max(mean, 1e-6);
       rows.push({
@@ -4928,9 +5534,9 @@
       });
     }
 
-    // 4) 根据所选对齐模式计算每个样本的「建议新上样量 V_new」与「需补齐缓冲液体积」
+    // 4) 根据所选对齐模式计算每个样本的「建议新上样量 V_new」与「需补齐缓冲液体积」（全部严格精确到 0.1 μL 且体积守恒）
     const mode = mc.alignMode;
-    const targetVol = Math.max(0.5, Number(mc.targetVol) || 10);
+    const targetVol = Math.max(0.5, Math.round((Number(mc.targetVol) || 4) * 10) / 10);
     let qTarget;
     if (mode === 'ref_lane') {
       const refI = Math.max(0, Math.min(rows.length - 1, mc.refLaneIdx || 0));
@@ -4946,17 +5552,18 @@
 
     let maxNewVol = 0;
     for (const r of rows) {
-      r.newVol = qTarget * r.volFactor;
+      const rawNew = qTarget * r.volFactor;
+      r.newVol = Math.max(0.1, Math.round(rawNew * 10) / 10);
       r.volRatio = r.newVol / r.oldVol;
       if (r.newVol > maxNewVol) maxNewVol = r.newVol;
     }
 
     const customTotal = parseFloat(mc.totalVol);
     const totalVol = Number.isFinite(customTotal) && customTotal >= maxNewVol
-      ? customTotal
-      : Math.ceil(maxNewVol);
+      ? Math.round(customTotal * 10) / 10
+      : Math.ceil(maxNewVol * 10) / 10;
     for (const r of rows) {
-      r.padBufVol = Math.max(0, totalVol - r.newVol);
+      r.padBufVol = Math.max(0, Math.round((totalVol - r.newVol) * 10) / 10);
     }
 
     const meanCv = rows.reduce((s, r) => s + r.cv, 0) / rows.length;
@@ -5316,10 +5923,10 @@
         ${perGelTds}
         <td style="font-weight:700;">${r.compMean.toFixed(3)}${analysis.gelCount >= 2 ? ` ± ${r.compSd.toFixed(3)}` : ''}</td>
         <td class="${cvCls}">${analysis.gelCount >= 2 ? r.cv.toFixed(1) + '%' : '-'}</td>
-        <td><input type="number" class="vol-input" min="0.1" max="200" step="0.5" value="${r.oldVol}" data-mc-oldvol="${idx}" /></td>
-        <td class="${newVolCls}" title="${overLimit ? '超过单孔警戒容量，建议切至「按加样孔最大容量封顶」或浓缩样本' : (tooLow ? '体积偏小易产生移液误差，建议先稀释再上样' : '')}">${r.newVol.toFixed(2)}${volFlag}</td>
-        <td>${r.volRatio.toFixed(2)}×</td>
-        <td style="color:#475569;">${r.padBufVol.toFixed(2)}</td>
+        <td><input type="number" class="vol-input" min="0.1" max="200" step="0.1" value="${Number(r.oldVol).toFixed(1)}" data-mc-oldvol="${idx}" title="悬停滚轮往上滚 +0.1 μL，往下滚 -0.1 μL" /></td>
+        <td class="${newVolCls}" data-mc-newvol="${idx}" title="${overLimit ? '超过单孔警戒容量，建议切至「按加样孔最大容量封顶」或浓缩样本' : (tooLow ? '体积偏小易产生移液误差，建议先稀释再上样' : '')}">${r.newVol.toFixed(1)}${volFlag}</td>
+        <td data-mc-ratio="${idx}">${r.volRatio.toFixed(2)}×</td>
+        <td style="color:#475569;" data-mc-pad="${idx}">${r.padBufVol.toFixed(1)}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -5333,12 +5940,38 @@
         drawMultiCtrlChart($('mcChartCanvas'), computeMultiCtrlAnalysis());
       });
     });
-    tbody.querySelectorAll('[data-mc-oldvol]').forEach(inp => {
-      inp.addEventListener('change', (e) => {
-        const i = parseInt(e.target.dataset.mcOldvol, 10);
-        mc.oldVolumes[i] = Math.max(0.1, parseFloat(e.target.value) || 10);
-        renderMultiCtrlView();
+
+    // 原地轻量刷新上样量结果列，防止滚轮连续微调「之前上样」时重建 DOM 导致丢失悬停焦点
+    function refreshMcVolumeCellsInPlace() {
+      const a = computeMultiCtrlAnalysis();
+      if (!a.ready) return;
+      const wl = Number(mc.wellLimit) || 20;
+      $('mcKpiSpreadSub').textContent = `调整后总加样体积统一为 ${a.totalVol.toFixed(1)} μL`;
+      a.rows.forEach((r, idx) => {
+        const tdNew = tbody.querySelector(`[data-mc-newvol="${idx}"]`);
+        const tdRat = tbody.querySelector(`[data-mc-ratio="${idx}"]`);
+        const tdPad = tbody.querySelector(`[data-mc-pad="${idx}"]`);
+        if (tdNew) {
+          const over = r.newVol > wl;
+          const low = r.newVol < 1.5;
+          tdNew.className = over ? 'vol-new-cell vol-warn-high' : (low ? 'vol-new-cell vol-warn-low' : 'vol-new-cell');
+          tdNew.textContent = r.newVol.toFixed(1) + (over ? ' ⚠超孔容' : (low ? ' ⚠偏小' : ''));
+        }
+        if (tdRat) tdRat.textContent = `${r.volRatio.toFixed(2)}×`;
+        if (tdPad) tdPad.textContent = r.padBufVol.toFixed(1);
       });
+    }
+
+    tbody.querySelectorAll('[data-mc-oldvol]').forEach(inp => {
+      const onOldVolUpdate = (e) => {
+        const i = parseInt(e.target.dataset.mcOldvol, 10);
+        const val = parseFloat(e.target.value);
+        if (!Number.isFinite(val) || val <= 0) return;
+        mc.oldVolumes[i] = Math.max(0.1, Math.round(val * 10) / 10);
+        refreshMcVolumeCellsInPlace();
+      };
+      inp.addEventListener('input', onOldVolUpdate);
+      inp.addEventListener('change', onOldVolUpdate);
     });
   }
 
@@ -5356,11 +5989,11 @@
         r.compMean.toFixed(4),
         r.compSd.toFixed(4),
         r.cv.toFixed(2),
-        r.oldVol.toFixed(2),
-        r.newVol.toFixed(2),
+        r.oldVol.toFixed(1),
+        r.newVol.toFixed(1),
         r.volRatio.toFixed(3),
-        r.padBufVol.toFixed(2),
-        analysis.totalVol.toFixed(2),
+        r.padBufVol.toFixed(1),
+        analysis.totalVol.toFixed(1),
       ].join(','));
     }
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -5376,7 +6009,7 @@
     for (const r of analysis.rows) {
       lines.push([
         r.lane, r.label, r.compMean.toFixed(4), r.cv.toFixed(1) + '%',
-        r.oldVol.toFixed(2), r.newVol.toFixed(2), r.volRatio.toFixed(2) + 'x', r.padBufVol.toFixed(2)
+        r.oldVol.toFixed(1), r.newVol.toFixed(1), r.volRatio.toFixed(2) + 'x', r.padBufVol.toFixed(1)
       ].join('\t'));
     }
     navigator.clipboard.writeText(lines.join('\n')).then(() => {
@@ -5504,17 +6137,18 @@
     const rim = slot.params.rimThickness;
     const memTop = slot.membrane ? slot.membrane.topY : 0;
     const memBot = slot.membrane ? slot.membrane.botY : (slot.blot.height - 1);
+    const memLeft = slot.membrane ? (slot.membrane.leftX ?? 0) : 0;
+    const memRight = slot.membrane ? (slot.membrane.rightX ?? (slot.blot.width - 1)) : (slot.blot.width - 1);
     if (slot.membrane && slot.membrane.hasCroppedMembrane) {
       g.save();
-      g.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+      g.strokeStyle = 'rgba(16, 185, 129, 0.80)';
       g.lineWidth = 1.4;
       g.setLineDash([5, 5]);
+      const xl = ox + (memLeft - bx0) * sc;
+      const xr = ox + (memRight + 1 - bx0) * sc;
       const yt = oy + (memTop - by0) * sc;
       const yb = oy + (memBot + 1 - by0) * sc;
-      g.beginPath();
-      g.moveTo(ox, yt); g.lineTo(ox + cw * sc, yt);
-      g.moveTo(ox, yb); g.lineTo(ox + cw * sc, yb);
-      g.stroke();
+      g.strokeRect(xl, yt, xr - xl, yb - yt);
       g.restore();
     }
     slot.bands.forEach((b, i) => {
@@ -5795,11 +6429,11 @@
     showToast('已清空多胶内参列表');
   });
   $('btnMcApplyOldVol').addEventListener('click', () => {
-    const v = Math.max(0.1, parseFloat($('inpMcUniformOldVol').value) || 10);
+    const v = Math.max(0.1, Math.round((parseFloat($('inpMcUniformOldVol').value) || 4) * 10) / 10);
     const len = state.multiCtrl.oldVolumes.length;
     for (let i = 0; i < len; i++) state.multiCtrl.oldVolumes[i] = v;
     renderMultiCtrlView();
-    showToast(`已将全部泳道之前上样量统一设为 ${v} μL`);
+    showToast(`已将全部泳道之前上样量统一设为 ${v.toFixed(1)} μL`);
   });
   $('selMcAlignMode').addEventListener('change', (e) => {
     state.multiCtrl.alignMode = e.target.value;
@@ -5809,7 +6443,7 @@
     renderMultiCtrlView();
   });
   $('inpMcTargetVol').addEventListener('change', (e) => {
-    state.multiCtrl.targetVol = Math.max(0.5, parseFloat(e.target.value) || 10);
+    state.multiCtrl.targetVol = Math.max(0.5, Math.round((parseFloat(e.target.value) || 4) * 10) / 10);
     renderMultiCtrlView();
   });
   $('selMcRefLane').addEventListener('change', (e) => {
@@ -5927,8 +6561,11 @@
     s.display.showMem = $('chkShowMem').checked;
     s.display.showSat = $('chkShowSat').checked;
     s.display.lowPct = parseFloat($('rngLow').value);
-    s.display.highPct = parseFloat($('rngHigh').value);
+    s.display.highPos = parseFloat($('rngHigh').value);
     s.display.gamma = parseFloat($('rngGamma').value);
+    $('valLow').textContent = String(s.display.lowPct);
+    $('valHigh').textContent = Number(s.display.highPos).toFixed(s.display.highPos % 1 === 0 ? 0 : 1);
+    $('valGamma').textContent = Number(s.display.gamma).toFixed(2);
     rebuildDisplayCanvas(s);
     const editGel = getEditingMultiGel();
     if (editGel) syncMultiGelFromSlot(editGel);
@@ -5938,17 +6575,58 @@
     $(id).addEventListener('input', onDisplayChange);
   });
 
+  // 一键重置四边绿框（恢复自动识别的裁剪膜上下左右边界）
+  $('btnResetMem').addEventListener('click', () => {
+    const s = currentSlot();
+    if (!s.blot || !s.membrane) return;
+    if (typeof s.membrane.autoTopY === 'number' && typeof s.membrane.autoBotY === 'number') {
+      s.membrane.topY = s.membrane.autoTopY;
+      s.membrane.botY = s.membrane.autoBotY;
+      if (typeof s.membrane.autoLeftX === 'number') s.membrane.leftX = s.membrane.autoLeftX;
+      if (typeof s.membrane.autoRightX === 'number') s.membrane.rightX = s.membrane.autoRightX;
+      s.membrane.width = (s.membrane.rightX ?? (s.blot.width - 1)) - (s.membrane.leftX ?? 0) + 1;
+      s.membrane.height = s.membrane.botY - s.membrane.topY + 1;
+      s.membrane.manualAdjusted = false;
+      if (s.bands.length) {
+        const { sig } = buildSignalArray(s.blot, s.params.polarityMode);
+        const bH = s.autoStats ? s.autoStats.bandHReal : 16;
+        s.bgDiag = diagnoseAndRecommendBgMethod(s.blot, sig, s.bands, s.membrane, bH);
+        const upd = recomputeAutoParamsFromMembrane(s.blot, s.bands, s.membrane, null, s.bgDiag);
+        if (s.autoStats) {
+          s.autoStats.autoRim = upd.autoRim;
+          s.autoStats.autoDiskRadius = upd.autoDiskRadius;
+        }
+        s.params.diskRadius = upd.autoDiskRadius;
+      }
+      recalcQuant(s);
+      showToast(`已恢复四边绿框自动识别边界：${s.membrane.width}×${s.membrane.height}px`);
+    }
+  });
+
   // 参数变更
   $('selBgMethod').addEventListener('change', (e) => {
     const s = currentSlot();
     s.params.bgMethod = e.target.value;
+    s.params.autoBgMethod = false; // 手动选择后尊重用户偏好
     $('fieldRim').style.display = s.params.bgMethod === 'local_rim' ? 'flex' : 'none';
     $('fieldDisk').style.display = s.params.bgMethod === 'rolling_disk' ? 'flex' : 'none';
-    // 切换至滚动圆盘法时，若尚未手动定制则保证使用最新自动判定半径
     if (s.params.bgMethod === 'rolling_disk' && s.autoStats) {
       $('inpDiskRadius').value = s.params.diskRadius;
     }
     recalcQuant(s);
+  });
+  $('chipAutoBg').addEventListener('click', () => {
+    const s = currentSlot();
+    if (!s.bgDiag) return;
+    s.params.autoBgMethod = true;
+    s.params.bgMethod = s.bgDiag.recommendedMethod;
+    if (s.autoStats) {
+      s.params.rimThickness = s.autoStats.autoRim;
+      s.params.diskRadius = s.autoStats.autoDiskRadius;
+    }
+    recalcQuant(s);
+    const label = s.params.bgMethod === 'rolling_disk' ? '滚动圆盘法 (Rolling Disk)' : '局部边缘法 (Local Rim)';
+    showToast(`已切换为智能推荐算法：${label}`);
   });
   $('chipAutoRim').addEventListener('click', () => {
     const s = currentSlot();
@@ -5994,14 +6672,54 @@
     s.params.relRefIndex = parseInt(e.target.value, 10) || 0;
     recalcQuant(s);
   });
-  function updateSlotRotation(slot, deg) {
-    const clamped = Math.max(-30, Math.min(30, Number(deg) || 0));
+  // 歪膜旋转：调节期间仅 GPU 实时旋转预览（零卡顿），停止调节 550ms 或点击「立即计算」/按回车后才正式重算
+  let rotateCommitTimer = null;
+
+  function commitPendingRotation(slot) {
+    clearTimeout(rotateCommitTimer);
+    rotateCommitTimer = null;
+    if (!slot || !slot.blot) return;
+    const deg = slot.pendingRotateDeg !== null ? slot.pendingRotateDeg : (slot.params.rotateDeg || 0);
+    const clamped = Math.max(-30, Math.min(30, Math.round(deg * 100) / 100));
+    slot.pendingRotateDeg = null;
     slot.params.rotateDeg = clamped;
-    if (!slot.blot) return;
+    $('btnApplyRotate').style.display = 'none';
+    $('rotatePreviewBadge').classList.remove('show');
     applyBlotRotation(slot.blot, clamped);
     rebuildDisplayCanvas(slot);
     runAutoDetect(slot, null);
   }
+
+  function previewSlotRotation(slot, deg) {
+    if (!slot || !slot.blot) return;
+    const clamped = Math.max(-30, Math.min(30, Math.round((Number(deg) || 0) * 10) / 10));
+    slot.pendingRotateDeg = clamped;
+    $('inpRotateDeg').value = clamped.toFixed(1);
+    $('btnApplyRotate').style.display = 'inline-flex';
+    $('rotatePreviewBadge').classList.add('show');
+    $('deskewStatusHint').textContent = `预览旋转 ${clamped >= 0 ? '+' : ''}${clamped.toFixed(1)}°（停止后自动计算）`;
+    renderMainCanvas();
+
+    clearTimeout(rotateCommitTimer);
+    rotateCommitTimer = setTimeout(() => {
+      if (slot.pendingRotateDeg !== null) commitPendingRotation(slot);
+    }, 550);
+  }
+
+  function updateSlotRotation(slot, deg) {
+    clearTimeout(rotateCommitTimer);
+    rotateCommitTimer = null;
+    const clamped = Math.max(-30, Math.min(30, Math.round((Number(deg) || 0) * 100) / 100));
+    slot.pendingRotateDeg = null;
+    slot.params.rotateDeg = clamped;
+    if (!slot.blot) return;
+    $('btnApplyRotate').style.display = 'none';
+    $('rotatePreviewBadge').classList.remove('show');
+    applyBlotRotation(slot.blot, clamped);
+    rebuildDisplayCanvas(slot);
+    runAutoDetect(slot, null);
+  }
+
   $('chkAutoDeskew').addEventListener('change', (e) => {
     const s = currentSlot();
     s.params.autoDeskew = e.target.checked;
@@ -6010,9 +6728,22 @@
       updateSlotRotation(s, targetDeg);
     }
   });
-  $('inpRotateDeg').addEventListener('change', (e) => {
+  $('inpRotateDeg').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    if (Number.isFinite(v)) previewSlotRotation(currentSlot(), v);
+  });
+  $('inpRotateDeg').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitPendingRotation(currentSlot());
+    }
+  });
+  $('inpRotateDeg').addEventListener('blur', () => {
     const s = currentSlot();
-    updateSlotRotation(s, parseFloat(e.target.value));
+    if (s.pendingRotateDeg !== null) commitPendingRotation(s);
+  });
+  $('btnApplyRotate').addEventListener('click', () => {
+    commitPendingRotation(currentSlot());
   });
   $('chipAutoDeskew').addEventListener('click', () => {
     const s = currentSlot();
@@ -6021,6 +6752,69 @@
     $('chkAutoDeskew').checked = true;
     updateSlotRotation(s, -(s.blot.detectedSkewDeg || 0));
   });
+
+  // =========================================================================
+  // 10B. 全局鼠标滚轮微调支持（所有滑动条、数字框、下拉选择框）
+  // 规则：滚轮往上滚 (deltaY < 0) -> 滑动条往右拉动 / 数值增加 / 顺向切换
+  // =========================================================================
+  document.addEventListener('wheel', (e) => {
+    const el = e.target;
+    if (!el || el.disabled) return;
+    const tag = el.tagName;
+    const isRange = tag === 'INPUT' && el.type === 'range';
+    const isNumber = tag === 'INPUT' && el.type === 'number';
+    const isSelect = tag === 'SELECT';
+    if (!isRange && !isNumber && !isSelect) return;
+
+    e.preventDefault();
+    const dir = e.deltaY < 0 ? 1 : -1; // 往上滚 = +1（右拉/增大），往下滚 = -1（左拉/减小）
+
+    if (isSelect) {
+      const len = el.options.length;
+      if (len <= 1) return;
+      const nextIdx = Math.max(0, Math.min(len - 1, el.selectedIndex + dir));
+      if (nextIdx !== el.selectedIndex) {
+        el.selectedIndex = nextIdx;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+
+    // 计算步长与小数位数
+    let step = parseFloat(el.step);
+    if (!Number.isFinite(step) || step <= 0) step = 1;
+    // 白场滑块滚轮每格步进 2.5（按住 Shift 更快为 8），轻滚几格即见明显响应
+    if (el.id === 'rngHigh') step = e.shiftKey ? 8 : 2.5;
+    else if (el.id === 'inpRotateDeg') step = e.shiftKey ? 0.5 : 0.1;
+    else if (el.classList.contains('vol-input') || el.id === 'inpMcUniformOldVol' || el.id === 'inpMcTargetVol' || el.id === 'inpMcTotalVol') {
+      step = e.shiftKey ? 1.0 : 0.1;
+    } else if (e.shiftKey) {
+      step = step * 5;
+    }
+
+    const minV = el.min !== '' ? parseFloat(el.min) : -Infinity;
+    const maxV = el.max !== '' ? parseFloat(el.max) : Infinity;
+    let cur = parseFloat(el.value);
+    if (!Number.isFinite(cur)) cur = Number.isFinite(minV) ? minV : 0;
+
+    let next = cur + dir * step;
+    next = Math.max(minV, Math.min(maxV, next));
+
+    // 消除浮点精度尾数
+    const decimals = (String(step).split('.')[1] || '').length;
+    next = Number(next.toFixed(Math.max(decimals, 2)));
+    const formatted = decimals > 0 ? next.toFixed(decimals) : String(Math.round(next));
+
+    if (el.value === formatted) return;
+    el.value = formatted;
+
+    // 歪膜角度输入框走实时无卡顿预览；滑块与上样量走 input；其余数字框走 change
+    if (el.id === 'inpRotateDeg' || isRange || el.classList.contains('vol-input')) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, { passive: false });
 
   // 图表 Tab 切换
   document.querySelectorAll('.chart-tab').forEach(btn => {
@@ -6084,9 +6878,17 @@
         };
       case 'bg_method':
         return {
-          title: '背景扣除算法',
-          body: '• <b>局部边缘法 (Local Rim)</b>：取条带框正上下橙色虚线带的中位数作为背景（对标 LI-COR Image Studio），最贴近条带真实膜底色。<br>• <b>滚动圆盘法 (Rolling Disk)</b>：二维形态学开运算拟合平滑背景曲面（对标 Bio-Rad Image Lab / ImageJ）。',
-          rec: '建议值：裁剪条状窄膜首选「局部边缘法」；整张大膜伴明显不均匀阴影渐变时可选「滚动圆盘法」。',
+          title: '背景扣除算法（v3.0 智能自动选择）',
+          body: '• <b>局部边缘法 (Local Rim)</b>：取条带框正上下橙色虚线带的中位数作为背景，适合<b>裁剪条状窄膜且背景均匀洁净</b>的场景。<br>• <b>滚动圆盘法 (Rolling Disk)</b>：在四边绿框内用二维形态学开运算拟合平滑背景曲面，适合<b>整张大膜、阴影渐变/花斑不均、或上下紧贴杂带</b>的场景。',
+          rec: '导入图像后系统已自动诊断并切换为最佳算法；若同批次实验需统一算法，可随时手动选择覆盖。',
+        };
+      case 'bg_auto_diag':
+        return {
+          title: '智能算法诊断依据',
+          body: slot.bgDiag
+            ? `系统在四边绿框内实测：背景离散度 IQR = <b>${slot.bgDiag.bgIQR}</b>（相对峰高比 ${(slot.bgDiag.unevenRatio * 100).toFixed(1)}%），${slot.bgDiag.isLargeMembrane ? '判定为整张大膜/宽幅膜' : '判定为裁剪条状窄膜'}${slot.bgDiag.hasUnevenBg ? '，且存在明显光照不均/阴影渐变' : '，膜面背景均匀'}${slot.bgDiag.hasAdjacentBands ? '，检测到条带上下紧贴杂带' : ''}。`
+            : '系统会综合膜宽/高、绿框内背景不均度 (IQR) 及条带上下是否紧贴杂带，自动决定选用局部边缘法还是滚动圆盘法。',
+          rec: '点击「背景扣除算法」右上角的绿色「推荐」标签可随时一键切回系统推荐算法。',
         };
       case 'expected_lanes':
         return {
@@ -6125,8 +6927,8 @@
       case 'auto_deskew':
         return {
           title: '歪膜自动拉平校正 (°)',
-          body: '裁剪膜在曝光成像时常出现倾斜。开启后，系统通过 RANSAC 直线投票自动检测主条带倾角（支持 ±25°），用双线性插值在原始 16-bit 矩阵上自动拉平后再框选与定量，边界以背景中位值填充，不引入假饱和。',
-          rec: '建议值：默认勾选开启（倾角 < 0.35° 时自动保持零旋转）；若某张图想看原始倾斜角度，取消勾选或将角度改为 0 即可立即还原。',
+          body: '裁剪膜在曝光成像时常出现倾斜。开启后自动测倾角拉平（±25°）。<b>鼠标悬停角度框滚动滚轮即可按 0.1° 实时预览旋转画面（零卡顿）</b>，停止调节约 0.5 秒或点「立即计算」后才执行 16-bit 重算与定量。',
+          rec: '建议值：默认勾选开启（倾角 < 0.35° 时零插值不旋转）；按住 Shift+滚轮可每次 0.5° 快速调整。',
         };
       case 'mc_overview':
         return {
@@ -6167,8 +6969,8 @@
       case 'mc_old_vol':
         return {
           title: '之前上样量 (μL)',
-          body: '跑这几块内参胶时各泳道实际加入的蛋白样本上样体积。若所有样本之前上样量相同（如都是 10 μL），可点「应用全部」一键填入；若不同样本之前上样量不同，可直接在下方表格逐个修改。',
-          rec: '请填写真实上样体积（如 8、10、12 μL），系统会自动换算每个样本的单位体积浓度。',
+          body: '跑这几块内参胶时各泳道实际加入的蛋白样本上样体积（默认 4.0 μL，精确到 0.1 μL）。若所有样本之前上样量相同，可点「应用全部」一键填入；若不同样本之前上样量不同，可直接在下方表格滚轮（步进 0.1 μL）逐个修改。',
+          rec: '请填写真实上样体积（如 4.0、6.0、10.0 μL），系统会自动换算每个样本的单位体积浓度。',
         };
       case 'mc_align_mode':
         return {
@@ -6179,8 +6981,8 @@
       case 'mc_target_vol':
         return {
           title: '目标上样体积 (μL)',
-          body: '随左侧对齐模式含义变化：分别代表「调整后的平均上样体积」、「基准泳道的新上样体积」或「最稀样本的最大封顶体积」。',
-          rec: '常规 10 孔/15 孔 1.0mm 凝胶建议设 8~12 μL（封顶模式常用 15~20 μL）。',
+          body: '随左侧对齐模式含义变化：分别代表「调整后的平均上样体积（默认 4.0 μL）」、「基准泳道的新上样体积」或「最稀样本的最大封顶体积」。所有输出均精确至 0.1 μL。',
+          rec: '常规上样常设 4.0 ~ 10.0 μL（封顶模式常用 15.0 ~ 20.0 μL）。',
         };
       case 'mc_well_limit':
         return {
