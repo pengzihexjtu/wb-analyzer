@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WB 灰度值自动分析仪 v4.0 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
+<title>WB 灰度值自动分析仪 v5.0 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -871,13 +871,98 @@
   }
   .slot-card {
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 2px solid var(--border);
     border-radius: var(--radius);
     padding: 14px 16px;
     box-shadow: var(--shadow);
     display: flex;
     flex-direction: column;
     gap: 10px;
+    transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+    position: relative;
+  }
+  .slot-card.paste-active-target {
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.12);
+  }
+  .slot-card.paste-active-control {
+    border-color: #6ee7b7;
+    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.12);
+  }
+  .slot-card.drag-over-target {
+    border-color: #0284c7 !important;
+    background: #f0f9ff !important;
+    box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.22) !important;
+  }
+  .slot-card.drag-over-control {
+    border-color: #059669 !important;
+    background: #ecfdf5 !important;
+    box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.22) !important;
+  }
+  .paste-side-hint {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+  }
+  .slot-card.paste-active-target .paste-side-hint { background: #e0f2fe; color: #0369a1; }
+  .slot-card.paste-active-control .paste-side-hint { background: #d1fae5; color: #065f46; }
+
+  /* 导出重命名小弹窗 */
+  .rename-dialog {
+    width: min(440px, 100%);
+    background: #ffffff;
+    border-radius: 13px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+    overflow: hidden;
+  }
+  .rename-body {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rename-input-group {
+    display: flex;
+    align-items: center;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .rename-input-group:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+  }
+  .rename-input-group input {
+    flex: 1;
+    border: none;
+    outline: none;
+    height: 36px;
+    padding: 0 11px;
+    font-size: 13.5px;
+    color: var(--text);
+  }
+  .rename-ext {
+    padding: 0 11px;
+    height: 36px;
+    line-height: 36px;
+    background: #f1f5f9;
+    color: #475569;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 12.5px;
+    border-left: 1px solid var(--border);
+  }
+  .rename-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 11px 20px;
+    background: #f8fafc;
+    border-top: 1px solid var(--border);
   }
   .slot-header {
     display: flex;
@@ -1110,7 +1195,7 @@
 <body>
 
 <div class="global-drag-mask" id="globalDragMask">
-  <div class="global-drag-card">释放文件即可立即自动框选并分析灰度值</div>
+  <div class="global-drag-card" id="globalDragCard">释放文件即可立即自动框选并分析灰度值</div>
 </div>
 
 <!-- 顶部栏 -->
@@ -1125,7 +1210,7 @@
       </svg>
     </div>
     <div style="display:flex; align-items:center; flex-wrap:wrap;">
-      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v4.0</span></span>
+      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.0</span></span>
       <span class="brand-sub">16-bit .scn / .mscn / .tif 本地无损定量</span>
       <span class="author-badge" title="软件作者：XJTU-PZH">Author · XJTU-PZH</span>
     </div>
@@ -1420,43 +1505,45 @@
 <main class="workspace norm-view" id="normWorkspace" style="display:none;">
   <div class="norm-container">
     <div class="norm-slots">
-      <div class="slot-card">
+      <div class="slot-card paste-active-target" id="cardTargetSlot" data-drop-role="target">
         <div class="slot-header">
           <div class="slot-title">
-            <span class="badge badge-neutral" style="background:#dbeafe; color:#1d4ed8;">Target</span>
+            <span class="badge badge-neutral" style="background:#dbeafe; color:#1d4ed8;">Target · 左侧</span>
             目的蛋白图像
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="paste-side-hint" id="hintPasteTarget">拖至左侧 / 左侧 Ctrl+V</span>
             <button class="btn btn-sm" id="btnLoadTargetSlot">导入 / 替换</button>
             <button class="btn btn-sm btn-primary" id="btnEditTargetSlot">去微调框选</button>
           </div>
         </div>
         <div class="slot-preview" id="previewTargetSlot">
-          <span>点击导入目的蛋白图像（.scn / .tif / .png）</span>
+          <span>点击导入、拖入左侧，或鼠标放左侧按 Ctrl+V 粘贴目的蛋白图像</span>
         </div>
         <div style="font-size:12px; color:var(--text-muted);" id="infoTargetSlot">未加载</div>
       </div>
 
-      <div class="slot-card">
+      <div class="slot-card" id="cardControlSlot" data-drop-role="control">
         <div class="slot-header">
           <div class="slot-title">
-            <span class="badge badge-neutral" style="background:#d1fae5; color:#065f46;">Control</span>
+            <span class="badge badge-neutral" style="background:#d1fae5; color:#065f46;">Control · 右侧</span>
             内参蛋白图像 (GAPDH / β-actin 等)
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="paste-side-hint" id="hintPasteControl">拖至右侧 / 右侧 Ctrl+V</span>
             <button class="btn btn-sm" id="btnLoadControlSlot">导入 / 替换</button>
             <button class="btn btn-sm btn-primary" id="btnEditControlSlot">去微调框选</button>
           </div>
         </div>
         <div class="slot-preview" id="previewControlSlot">
-          <span>点击导入内参蛋白图像（.scn / .tif / .png）</span>
+          <span>点击导入、拖入右侧，或鼠标放右侧按 Ctrl+V 粘贴内参蛋白图像</span>
         </div>
         <div style="font-size:12px; color:var(--text-muted);" id="infoControlSlot">未加载</div>
       </div>
     </div>
 
     <div class="panel-card">
-      <div class="panel-header">
+      <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
         <span>目的蛋白 / 内参归一化定量结果 (Target / Control)</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <label style="font-size:12px; font-weight:500; color:var(--text-muted); display:flex; align-items:center; gap:5px;">
@@ -1464,7 +1551,8 @@
             <input type="number" id="inpNormCtrlCount" min="1" max="20" value="1" style="width:52px; height:26px; padding:0 6px; border:1px solid var(--border-strong); border-radius:5px;" />
           </label>
           <button class="btn btn-sm" id="btnCopyNormTsv" disabled>复制表格 (Excel/Prism)</button>
-          <button class="btn btn-sm btn-primary" id="btnExportNormCsv" disabled>导出归一化 CSV</button>
+          <button class="btn btn-sm" id="btnExportNormCsv" disabled>导出归一化 CSV</button>
+          <button class="btn btn-sm btn-primary" id="btnExportNormPng" disabled title="导出包含归一化柱状图与下方完整定量数据表的高清报告图，可自定义文件名">导出柱状图+数据 PNG</button>
         </div>
       </div>
       <div id="normAlertArea" style="padding:10px 14px; display:none;"></div>
@@ -1568,7 +1656,8 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn btn-sm" id="btnMcBatchRename" disabled>批量命名泳道</button>
           <button class="btn btn-sm" id="btnMcCopyTsv" disabled>复制上样方案 (Excel/Prism)</button>
-          <button class="btn btn-sm btn-primary" id="btnMcExportCsv" disabled>导出校准报告 CSV</button>
+          <button class="btn btn-sm" id="btnMcExportCsv" disabled>导出校准报告 CSV</button>
+          <button class="btn btn-sm btn-primary" id="btnMcExportPng" disabled title="导出包含各泳道样本名、建议新上样量 (μL) 与缓冲液补齐体积的高清实验加样方案图，可自定义文件名">导出上样方案图 PNG</button>
         </div>
       </div>
 
@@ -1657,6 +1746,27 @@
 
 <div class="toast" id="toast"></div>
 <div class="floating-tooltip" id="floatingTooltip"></div>
+
+<!-- 导出自定义重命名弹窗 -->
+<div class="modal-backdrop" id="renameModal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+  <div class="rename-dialog">
+    <div class="modal-header" style="padding:12px 18px;">
+      <h3 id="renameModalTitle" style="font-size:14.5px;">导出文件重命名</h3>
+      <button type="button" class="modal-close" id="btnCloseRename" title="取消">✕</button>
+    </div>
+    <div class="rename-body">
+      <div style="font-size:12.5px; color:var(--text-muted);" id="renameModalDesc">请输入要保存的文件名（无需输入后缀名，按 Enter 立即下载）：</div>
+      <div class="rename-input-group">
+        <input type="text" id="inpExportFilename" autocomplete="off" />
+        <span class="rename-ext" id="lblExportExt">.png</span>
+      </div>
+    </div>
+    <div class="rename-actions">
+      <button type="button" class="btn btn-sm" id="btnCancelRename">取消</button>
+      <button type="button" class="btn btn-sm btn-primary" id="btnConfirmRename">确认导出</button>
+    </div>
+  </div>
+</div>
 
 <!-- 详细使用说明书弹窗 -->
 <div class="modal-backdrop" id="manualModal" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
@@ -1769,11 +1879,11 @@
       </section>
 
       <section class="manual-sec" id="sec-norm">
-        <h4>5. 目的蛋白 / 内参归一化流程</h4>
+        <h4>5. 目的蛋白 / 内参归一化流程（支持左右分区拖放与粘贴）</h4>
         <ol>
-          <li>在顶部「目的蛋白 (Target)」导入目的蛋白图像，核对泳道框数量与顺序（建议批量命名好样本名）。</li>
-          <li>切换到「内参蛋白 (Control)」导入对应内参图像（如 GAPDH / β-actin / Tubulin），确保两者检测到的泳道数一致且顺序一一对应。</li>
-          <li>切换到<strong>「内参归一化对比」</strong>标签页，系统自动计算每个泳道的 <code>Target / Control</code> 净灰度比值，并可设置<strong>「前 N 个对照泳道均值 = 1.00」</strong>（例如 3 个对照组重复则填 <code>3</code>），即时生成 Fold Change 柱状图与报表。</li>
+          <li><strong>左右分区快速导入（v5.0 新增）：</strong>在<strong>「内参归一化对比」</strong>标签页中，直接将图片<strong>拖入左侧</strong>或鼠标移至左侧（蓝色高亮）按 <span class="kbd">Ctrl+V</span> 粘贴，即自动导入<strong>「目的蛋白图像 (Target)」</strong>；将图片<strong>拖入右侧</strong>或鼠标移至右侧（绿色高亮）按 <span class="kbd">Ctrl+V</span> 粘贴，即自动导入<strong>「内参蛋白图像 (Control)」</strong>；一次拖入/粘贴 2 张图则自动左右配对导入。也可分别在顶部「目的蛋白」和「内参蛋白」页精调框选。</li>
+          <li><strong>自动对齐与归一化：</strong>确保目的蛋白与内参检测到的泳道数一致且顺序一一对应，系统自动计算每个泳道的 <code>Target / Control</code> 净灰度比值，并可设置<strong>「前 N 个对照泳道均值 = 1.00」</strong>（例如 3 个对照组重复则填 <code>3</code>），即时生成 Fold Change 柱状图与定量明细表。</li>
+          <li><strong>一键导出柱状图+数据（可自定义重命名）：</strong>点击<strong>「导出柱状图+数据 PNG」</strong>或<strong>「导出归一化 CSV」</strong>，弹窗中可直接输入自定义文件名，一键下载高清图文报告图或 Excel 表格。</li>
         </ol>
       </section>
 
@@ -1789,22 +1899,24 @@
               <li><strong>两两胶间 Pearson 相关系数 (r)：</strong>衡量各次跑胶中样本浓稀走势的一致性（&ge;0.90 为高度一致，&ge;0.75 为基本可靠）；当 &ge;3 块胶中某块胶明显跑偏（平均 r &lt; 0.70）时，会自动黄框标出「疑似跑偏」，取消勾选即可一键剔除离群胶并实时重算综合内参！</li>
             </ul>
           </li>
-          <li><strong>输入之前上样量，换算后续新上样量：</strong>
+          <li><strong>输入之前上样量，换算后续新上样量并一键导出上样方案图：</strong>
             <ul>
               <li>支持「批量填之前上样量」（默认 <code>4.0 μL</code>，目标平均上样量默认 <code>4.0 μL</code>）或表格内逐样本修改不同的之前上样量 <code>V_old (μL)</code>；所有上样体积、建议新上样量与补齐缓冲液均<strong>精确至 0.1 μL</strong>（直接方便移液枪加样）；</li>
               <li>系统基于质量守恒公式 <code>V_new,i = Q_target &times; (V_old,i / 综合内参_i)</code> 计算每个泳道拉齐内参后的新上样体积，支持 3 种模式：<strong>① 按目标平均上样量对齐</strong>、<strong>② 按指定基准泳道对齐</strong>、<strong>③ 按加样孔最大容量封顶</strong>（防止最稀样溢出孔容）；</li>
               <li>若某样本算出体积超过「单孔警戒容量」（默认 20 &mu;L）或低于 1.5 &mu;L（移液误差风险），会自动高亮预警；同时自动计算每个泳道<strong>「需补齐的 1&times; 上样缓冲液 / 裂解液体积」</strong>，确保每孔加样总体积一致、电泳平直不跑偏！</li>
+              <li><strong>一键导出泳道与新上样量图（v5.0 新增）：</strong>点击<strong>「导出上样方案图 PNG」</strong>可自定义文件名导出包含跨胶一致性 KPI、大字号泳道/新上样量/补齐缓冲液明细表及直观堆叠柱状图的高清图片，可直接发到手机或贴在实验台边照图加样。</li>
             </ul>
           </li>
         </ol>
       </section>
 
       <section class="manual-sec" id="sec-export">
-        <h4>7. 导出与论文作图对接</h4>
+        <h4>7. 导出、自定义重命名与论文作图对接</h4>
         <ul>
+          <li><strong>全部导出支持自定义重命名（v5.0 新增）：</strong>导出任意图片（单图核对图 PNG、内参归一化柱状图+数据 PNG、多胶泳道与新上样量方案图 PNG）或表格（单图/归一化/多胶校准 CSV）时，均会弹出文件名重命名框，自动预设默认名并全选，支持直接改名后按 <span class="kbd">Enter</span> 立即下载。</li>
           <li><strong>复制表格：</strong>一键复制制表符分隔（TSV）数据，打开 Excel 或 GraphPad Prism 直接 <span class="kbd">Ctrl+V</span> 即可自动分列，无需整理格式。</li>
           <li><strong>导出 CSV：</strong>采用 UTF-8 with BOM 编码，Windows Excel 双击直接打开无中文乱码，完整记录每个框坐标、面积、原始灰度、背景灰度、净灰度、峰值、饱和像素及所用算法。</li>
-          <li><strong>导出核对图 PNG：</strong>自动生成高清双联质控图（上方带编号、蓝框、膜内背景带；下方带柱状图与相对比值），方便归档至实验记录本或作为论文原始数据核对附件。</li>
+          <li><strong>导出各类科研报告图 PNG：</strong>单图页可导出「带编号框选+柱状图」核对图；内参归一化页可导出「Fold Change 柱状图 + 下方完整定量表」报告图；多胶内参页可导出「泳道与建议新上样量明细表 + 样本/缓冲液堆叠图」高清加样方案图。</li>
         </ul>
       </section>
 
@@ -3811,6 +3923,7 @@
     toolMode: 'select', // 'select' | 'roi' | 'add'
     chartMode: 'bar',   // 'bar' | 'profile'
     normCtrlCount: 1,
+    normPasteSide: 'target', // 'target' (左) | 'control' (右)
     interaction: null,
   };
 
@@ -4358,6 +4471,7 @@
     needBlotIds.forEach(id => $(id).disabled = !hasBlot);
     const hasBands = hasBlot && slot.bands.length > 0;
     ['btnUnifySize', 'btnBatchRename', 'btnCopyTsv', 'btnExportCsv', 'btnExportQc', 'btnExportQcTop', 'btnExportCsvTop'].forEach(id => $(id).disabled = !hasBands);
+    $('btnExportQcTop').textContent = '导出核对图 PNG';
 
     // 同步显示设置控件
     $('chkInvertView').checked = slot.display.invert;
@@ -5143,7 +5257,9 @@
 
   function renderSlotMiniPreview(container, slot) {
     if (!slot.blot || !slot.offscreenCanvas) {
-      container.innerHTML = `<span>点击导入${slot.role === 'target' ? '目的蛋白' : '内参蛋白'}图像（.scn / .tif / .png）</span>`;
+      const sideText = slot.role === 'target' ? '左侧' : '右侧';
+      const roleName = slot.role === 'target' ? '目的蛋白' : '内参蛋白';
+      container.innerHTML = `<span>点击导入、拖入${sideText}，或鼠标放${sideText}按 Ctrl+V 粘贴${roleName}图像</span>`;
       return;
     }
     container.innerHTML = '';
@@ -5214,6 +5330,8 @@
   function renderNormalizeView() {
     const tSlot = state.slots.target;
     const cSlot = state.slots.control;
+    $('dotTarget').classList.toggle('ready', !!tSlot.blot);
+    $('dotControl').classList.toggle('ready', !!cSlot.blot);
 
     renderSlotMiniPreview($('previewTargetSlot'), tSlot);
     renderSlotMiniPreview($('previewControlSlot'), cSlot);
@@ -5229,6 +5347,12 @@
     const tbody = $('normTbody');
     $('btnCopyNormTsv').disabled = !norm.ready;
     $('btnExportNormCsv').disabled = !norm.ready;
+    $('btnExportNormPng').disabled = !norm.ready;
+    if (state.activeTab === 'normalize') {
+      $('btnExportCsvTop').disabled = !norm.ready;
+      $('btnExportQcTop').disabled = !norm.ready;
+      $('btnExportQcTop').textContent = '导出柱状图+数据 PNG';
+    }
 
     const dpr = window.devicePixelRatio || 1;
     const ncBox = normChartCanvas.parentElement;
@@ -5838,6 +5962,12 @@
     $('btnMcBatchRename').disabled = !analysis.ready;
     $('btnMcCopyTsv').disabled = !analysis.ready;
     $('btnMcExportCsv').disabled = !analysis.ready;
+    $('btnMcExportPng').disabled = !analysis.ready;
+    if (state.activeTab === 'multi_ctrl' && !getEditingMultiGel()) {
+      $('btnExportCsvTop').disabled = !analysis.ready;
+      $('btnExportQcTop').disabled = !analysis.ready;
+      $('btnExportQcTop').textContent = '导出上样方案图 PNG';
+    }
 
     const alertArea = $('mcAlertArea');
     const corrEl = $('mcCorrMatrix');
@@ -5975,9 +6105,11 @@
     });
   }
 
-  function exportMultiCtrlCsv() {
+  async function exportMultiCtrlCsv() {
     const analysis = computeMultiCtrlAnalysis();
     if (!analysis.ready) return;
+    const filename = await askExportFilename('WB_多胶内参评估与上样量校准方案', '.csv', '导出多胶内参校准表格 (CSV)');
+    if (!filename) return;
     const gHeaders = analysis.normGels.map((_, i) => `Gel${i + 1}_Norm`);
     const header = ['Lane', 'Label', ...gHeaders, 'Composite_Mean', 'Composite_SD', 'CV_Percent', 'Old_Volume_uL', 'New_Volume_uL', 'Volume_Multiplier', 'Pad_Buffer_uL', 'Total_Volume_uL'];
     const lines = [header.join(',')];
@@ -5997,8 +6129,8 @@
       ].join(','));
     }
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    downloadBlob(blob, 'WB_多胶内参评估与上样量校准方案.csv');
-    showToast('已导出多胶内参评估与上样量校准 CSV');
+    downloadBlob(blob, filename);
+    showToast(`已导出：${filename}`);
   }
 
   function copyMultiCtrlTsv() {
@@ -6018,8 +6150,71 @@
   }
 
   // =========================================================================
-  // 9. 导出功能：CSV、剪贴板 TSV、高清科研核对图 (QC Figure PNG)
+  // 9. 导出功能：自定义重命名弹窗、CSV、剪贴板 TSV、各类高清科研报告图 PNG
   // =========================================================================
+
+  let renameResolver = null;
+  let renameCurrentExt = '.png';
+  let renameDefaultBase = 'wb_export';
+
+  function sanitizeFilenameBase(raw, ext, fallback) {
+    let s = String(raw || '').trim();
+    if (ext) {
+      const escExt = ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      s = s.replace(new RegExp(escExt + '$', 'i'), '').trim();
+    }
+    s = s.replace(/[\\/:*?"<>|\r\n]+/g, '_').replace(/^\.+|\.+$/g, '').trim();
+    return s || fallback || 'wb_export';
+  }
+
+  function finishRenameModal(confirmed) {
+    const modal = $('renameModal');
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    const resolve = renameResolver;
+    renameResolver = null;
+    if (!resolve) return;
+    if (!confirmed) {
+      resolve(null);
+      return;
+    }
+    const base = sanitizeFilenameBase($('inpExportFilename').value, renameCurrentExt, renameDefaultBase);
+    resolve(`${base}${renameCurrentExt}`);
+  }
+
+  function askExportFilename(defaultBase, ext, title = '导出文件重命名') {
+    return new Promise(resolve => {
+      if (renameResolver) finishRenameModal(false);
+      renameResolver = resolve;
+      renameCurrentExt = ext || '';
+      renameDefaultBase = sanitizeFilenameBase(defaultBase, ext, 'wb_export');
+      $('renameModalTitle').textContent = title;
+      $('lblExportExt').textContent = renameCurrentExt;
+      const inp = $('inpExportFilename');
+      inp.value = renameDefaultBase;
+      $('renameModal').classList.add('open');
+      requestAnimationFrame(() => {
+        inp.focus();
+        inp.select();
+      });
+    });
+  }
+
+  $('btnCloseRename').addEventListener('click', () => finishRenameModal(false));
+  $('btnCancelRename').addEventListener('click', () => finishRenameModal(false));
+  $('btnConfirmRename').addEventListener('click', () => finishRenameModal(true));
+  $('renameModal').addEventListener('click', (e) => {
+    if (e.target === $('renameModal')) finishRenameModal(false);
+  });
+  $('inpExportFilename').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finishRenameModal(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finishRenameModal(false);
+    }
+  });
 
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -6032,8 +6227,40 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function exportSingleCsv(slot) {
+  function drawRoundedRect(g, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + rr, y);
+    g.arcTo(x + w, y, x + w, y + h, rr);
+    g.arcTo(x + w, y + h, x, y + h, rr);
+    g.arcTo(x, y + h, x, y, rr);
+    g.arcTo(x, y, x + w, y, rr);
+    g.closePath();
+  }
+
+  function fitCanvasText(g, text, maxW) {
+    const str = String(text ?? '');
+    if (g.measureText(str).width <= maxW) return str;
+    let lo = 0, hi = str.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (g.measureText(str.slice(0, mid) + '…').width <= maxW) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo > 0 ? str.slice(0, lo) + '…' : '…';
+  }
+
+  function formatExportTimestamp() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  async function exportSingleCsv(slot) {
     if (!slot.quant || !slot.quant.lanes.length) return;
+    const base = (slot.blot.metadata.sourceFile || 'wb_result').replace(/\.[^.]+$/, '');
+    const filename = await askExportFilename(`${base}_灰度定量`, '.csv', '导出灰度定量表格 (CSV)');
+    if (!filename) return;
     const header = ['Lane', 'Label', 'Adjusted_Volume', 'Relative_Ratio', 'Raw_Volume', 'Background_Volume', 'Mean_Net_Intensity', 'Peak_Raw_Pixel', 'Area_px', 'Saturated_Pixels', 'Box_x0', 'Box_y0', 'Box_x1', 'Box_y1', 'Bg_Method', 'Bit_Depth'];
     const lines = [header.join(',')];
     for (const r of slot.quant.lanes) {
@@ -6046,10 +6273,9 @@
         slot.params.bgMethod, slot.blot.bitDepth
       ].join(','));
     }
-    const base = (slot.blot.metadata.sourceFile || 'wb_result').replace(/\.[^.]+$/, '');
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    downloadBlob(blob, `${base}_灰度定量.csv`);
-    showToast('已导出 UTF-8 CSV 报告（Excel 可直接双击打开）');
+    downloadBlob(blob, filename);
+    showToast(`已导出：${filename}`);
   }
 
   function copySingleTsv(slot) {
@@ -6064,17 +6290,19 @@
     });
   }
 
-  function exportNormCsv() {
+  async function exportNormCsv() {
     const norm = computeNormalizationRows();
     if (!norm.ready) return;
+    const filename = await askExportFilename('WB_内参归一化定量结果', '.csv', '导出内参归一化表格 (CSV)');
+    if (!filename) return;
     const header = ['Lane', 'Label', 'Target_Adjusted_Volume', 'Control_Adjusted_Volume', 'Target_to_Control_Ratio', 'Fold_Change'];
     const lines = [header.join(',')];
     for (const r of norm.rows) {
       lines.push([r.lane, `"${String(r.label).replace(/"/g, '""')}"`, r.targetVol.toFixed(1), r.controlVol.toFixed(1), r.ratio.toFixed(5), r.foldChange.toFixed(4)].join(','));
     }
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    downloadBlob(blob, `WB_内参归一化定量结果.csv`);
-    showToast('已导出内参归一化 CSV 报告');
+    downloadBlob(blob, filename);
+    showToast(`已导出：${filename}`);
   }
 
   function copyNormTsv() {
@@ -6091,10 +6319,564 @@
   }
 
   /**
+   * 内参归一化对比模块：一键导出高清「柱状图 + 下方完整定量数据表」PNG（支持自定义重命名）
+   */
+  async function exportNormFigure() {
+    const norm = computeNormalizationRows();
+    if (!norm.ready) return;
+    const tSlot = state.slots.target;
+    const cSlot = state.slots.control;
+    const tName = (tSlot.blot && tSlot.blot.metadata.sourceFile) || 'Target';
+    const cName = (cSlot.blot && cSlot.blot.metadata.sourceFile) || 'Control';
+    const defaultBase = `WB_内参归一化_${tName.replace(/\.[^.]+$/, '')}`;
+    const filename = await askExportFilename(defaultBase, '.png', '导出归一化柱状图+数据报告图 (PNG)');
+    if (!filename) return;
+
+    const rows = norm.rows;
+    const ctrlN = Math.max(1, Math.min(rows.length, parseInt($('inpNormCtrlCount').value, 10) || 1));
+
+    const W = 1400;
+    const padX = 44;
+    const contentW = W - padX * 2;
+    const headerH = 98;
+    const chartCardY = headerH + 8;
+    const chartCardH = 400;
+    const tableTitleY = chartCardY + chartCardH + 34;
+    const tableHeadY = tableTitleY + 14;
+    const headRowH = 40;
+    const bodyRowH = 38;
+    const tableH = headRowH + rows.length * bodyRowH;
+    const footerH = 46;
+    const H = tableHeadY + tableH + footerH + 14;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+
+    // 顶部标题栏
+    g.fillStyle = '#0f172a';
+    g.font = '700 24px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('Western Blot 内参归一化定量报告 (Target / Control)', padX, 44);
+
+    g.fillStyle = '#475569';
+    g.font = '13.5px ui-monospace, "Microsoft YaHei", monospace';
+    const tBg = tSlot.params.bgMethod === 'rolling_disk' ? `Rolling Disk(r=${tSlot.params.diskRadius})` : `Local Rim(${tSlot.params.rimThickness}px)`;
+    const cBg = cSlot.params.bgMethod === 'rolling_disk' ? `Rolling Disk(r=${cSlot.params.diskRadius})` : `Local Rim(${cSlot.params.rimThickness}px)`;
+    g.fillText(fitCanvasText(g, `目的蛋白 (Target): ${tName} [${tSlot.blot.bitDepth}-bit, ${tBg}]   |   内参 (Control): ${cName} [${cSlot.blot.bitDepth}-bit, ${cBg}]`, contentW), padX, 70);
+    g.fillStyle = '#059669';
+    g.font = '600 13px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillText(`对照组归一化基准：前 ${ctrlN} 个泳道均值 = 1.00   ·   共 ${rows.length} 个泳道`, padX, 92);
+
+    // 1) 归一化柱状图卡片
+    drawRoundedRect(g, padX, chartCardY, contentW, chartCardH, 12);
+    g.fillStyle = '#f8fafc';
+    g.fill();
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    g.fillStyle = '#0f172a';
+    g.font = '700 16px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillText('相对表达倍数柱状图 (Fold Change = Target / Control 相对基准)', padX + 20, chartCardY + 30);
+
+    // 高清柱状图绘制（含 y=1.00 基准虚线）
+    const pL = padX + 74, pR = padX + contentW - 28;
+    const pT = chartCardY + 56, pB = chartCardY + chartCardH - 58;
+    const pw = pR - pL, ph = pB - pT;
+    const maxVal = Math.max(1.2, ...rows.map(r => r.foldChange)) * 1.18;
+
+    // 水平网格线
+    const ticks = 4;
+    for (let t = 0; t <= ticks; t++) {
+      const val = (maxVal / ticks) * t;
+      const yy = pB - (val / maxVal) * ph;
+      g.strokeStyle = t === 0 ? '#94a3b8' : '#e2e8f0';
+      g.lineWidth = t === 0 ? 1.5 : 1;
+      g.beginPath(); g.moveTo(pL, yy); g.lineTo(pR, yy); g.stroke();
+      g.fillStyle = '#64748b';
+      g.font = '12px ui-monospace, monospace';
+      g.textAlign = 'right';
+      g.fillText(val.toFixed(2), pL - 10, yy + 4);
+    }
+
+    // y = 1.00 参考虚线
+    const yOne = pB - (1.0 / maxVal) * ph;
+    if (yOne >= pT && yOne <= pB) {
+      g.save();
+      g.strokeStyle = '#94a3b8';
+      g.lineWidth = 1.3;
+      g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(pL, yOne); g.lineTo(pR, yOne); g.stroke();
+      g.restore();
+      g.fillStyle = '#475569';
+      g.font = '600 11px ui-monospace, monospace';
+      g.textAlign = 'right';
+      g.fillText('基准 1.00', pR - 4, yOne - 6);
+    }
+
+    const slotW = pw / Math.max(1, rows.length);
+    const barW = Math.max(18, Math.min(64, slotW * 0.56));
+    rows.forEach((r, i) => {
+      const cx = pL + slotW * (i + 0.5);
+      const bh = Math.max(2, (r.foldChange / maxVal) * ph);
+      const bx = cx - barW / 2;
+      const by = pB - bh;
+      drawRoundedRect(g, bx, by, barW, bh, 5);
+      g.fillStyle = i < ctrlN ? '#0284c7' : '#059669';
+      g.fill();
+
+      // 顶部数值标签
+      g.fillStyle = '#0f172a';
+      g.font = '700 13px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.fillText(`${r.foldChange.toFixed(2)}x`, cx, by - 8);
+
+      // X 轴泳道号与样本名
+      g.fillStyle = '#0369a1';
+      g.font = '700 12px ui-monospace, monospace';
+      g.fillText(`L${r.lane}`, cx, pB + 18);
+      g.fillStyle = '#334155';
+      g.font = '12px -apple-system, "Microsoft YaHei", sans-serif';
+      g.fillText(fitCanvasText(g, r.label, Math.max(46, slotW - 8)), cx, pB + 36);
+    });
+
+    // 图例
+    g.textAlign = 'left';
+    g.font = '12px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillStyle = '#0284c7'; g.fillRect(pR - 230, chartCardY + 18, 12, 12);
+    g.fillStyle = '#334155'; g.fillText(`基准对照组 (前${ctrlN}道)`, pR - 212, chartCardY + 29);
+    g.fillStyle = '#059669'; g.fillRect(pR - 92, chartCardY + 18, 12, 12);
+    g.fillStyle = '#334155'; g.fillText('处理/实验组', pR - 74, chartCardY + 29);
+
+    // 2) 下方完整定量数据表
+    g.fillStyle = '#0f172a';
+    g.font = '700 17px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('各泳道归一化定量明细表', padX, tableTitleY);
+
+    const cols = [
+      { title: '泳道', w: 96, align: 'center' },
+      { title: '样本名称', w: 300, align: 'left' },
+      { title: 'Target 净灰度', w: 236, align: 'right' },
+      { title: 'Control 净灰度', w: 236, align: 'right' },
+      { title: 'Target / Control', w: 220, align: 'right' },
+      { title: 'Fold Change (相对基准)', w: 224, align: 'right' },
+    ];
+
+    // 表头底色
+    drawRoundedRect(g, padX, tableHeadY, contentW, tableH, 10);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    g.fillStyle = '#f1f5f9';
+    g.fillRect(padX + 1, tableHeadY + 1, contentW - 2, headRowH - 1);
+    g.strokeStyle = '#cbd5e1';
+    g.beginPath(); g.moveTo(padX, tableHeadY + headRowH); g.lineTo(padX + contentW, tableHeadY + headRowH); g.stroke();
+
+    let cxCol = padX;
+    g.font = '700 13.5px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillStyle = '#334155';
+    cols.forEach(col => {
+      g.textAlign = col.align;
+      const tx = col.align === 'center' ? cxCol + col.w / 2 : (col.align === 'right' ? cxCol + col.w - 16 : cxCol + 16);
+      g.fillText(col.title, tx, tableHeadY + 25);
+      cxCol += col.w;
+    });
+
+    rows.forEach((r, idx) => {
+      const ry = tableHeadY + headRowH + idx * bodyRowH;
+      if (idx % 2 === 1) {
+        g.fillStyle = '#f8fafc';
+        g.fillRect(padX + 1, ry, contentW - 2, bodyRowH);
+      }
+      if (idx > 0) {
+        g.strokeStyle = '#e2e8f0';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(padX, ry); g.lineTo(padX + contentW, ry); g.stroke();
+      }
+      const vals = [
+        `L${r.lane}`,
+        r.label,
+        formatInt(r.targetVol),
+        formatInt(r.controlVol),
+        r.ratio.toFixed(4),
+        r.foldChange.toFixed(4),
+      ];
+      let xPos = padX;
+      cols.forEach((col, ci) => {
+        g.textAlign = col.align;
+        const tx = col.align === 'center' ? xPos + col.w / 2 : (col.align === 'right' ? xPos + col.w - 16 : xPos + 16);
+        if (ci === 0) {
+          g.fillStyle = '#0369a1';
+          g.font = '700 13.5px ui-monospace, monospace';
+        } else if (ci === 1) {
+          g.fillStyle = '#0f172a';
+          g.font = '600 13.5px -apple-system, "Microsoft YaHei", sans-serif';
+        } else if (ci === 5) {
+          g.fillStyle = '#059669';
+          g.font = '700 14px ui-monospace, monospace';
+        } else if (ci === 4) {
+          g.fillStyle = '#0f172a';
+          g.font = '700 13.5px ui-monospace, monospace';
+        } else {
+          g.fillStyle = '#334155';
+          g.font = '13.5px ui-monospace, monospace';
+        }
+        g.fillText(fitCanvasText(g, vals[ci], col.w - 24), tx, ry + 24);
+        xPos += col.w;
+      });
+    });
+
+    // 页脚与水印
+    g.fillStyle = '#64748b';
+    g.font = '12px ui-monospace, "Microsoft YaHei", monospace';
+    g.textAlign = 'left';
+    g.fillText(`导出时间: ${formatExportTimestamp()}`, padX, H - 16);
+    g.fillStyle = '#94a3b8';
+    g.font = '600 12.5px ui-monospace, monospace';
+    g.textAlign = 'right';
+    g.fillText('WB 灰度值自动分析仪 v5.0 · Author: XJTU-PZH', W - padX, H - 16);
+
+    c.toBlob(blob => {
+      downloadBlob(blob, filename);
+      showToast(`已导出：${filename}`);
+    }, 'image/png');
+  }
+
+  /**
+   * 多胶内参评估与上样校准模块：一键导出高清「泳道与建议新上样量」方案图 PNG（支持自定义重命名）
+   */
+  async function exportMultiCtrlFigure() {
+    const analysis = computeMultiCtrlAnalysis();
+    if (!analysis.ready) return;
+    const filename = await askExportFilename('WB_泳道与新上样量方案', '.png', '导出泳道与新上样量方案图 (PNG)');
+    if (!filename) return;
+
+    const mc = state.multiCtrl;
+    const rows = analysis.rows;
+    const modeLabel = mc.alignMode === 'max_cap'
+      ? `按单孔封顶 (${Number(mc.targetVol).toFixed(1)} μL)`
+      : (mc.alignMode === 'ref_lane'
+        ? `按基准泳道 L${mc.refLaneIdx + 1} (${Number(mc.targetVol).toFixed(1)} μL)`
+        : `按目标平均上样量 (${Number(mc.targetVol).toFixed(1)} μL)`);
+
+    const W = 1460;
+    const padX = 40;
+    const contentW = W - padX * 2;
+    const headerH = 144;
+    const tableTitleY = headerH + 22;
+    const tableHeadY = tableTitleY + 14;
+    const headRowH = 44;
+    const bodyRowH = 44;
+    const tableH = headRowH + rows.length * bodyRowH;
+    const chartCardY = tableHeadY + tableH + 26;
+    const chartCardH = 350;
+    const footerH = 46;
+    const H = chartCardY + chartCardH + footerH + 10;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+
+    // 顶部标题与摘要
+    g.fillStyle = '#0f172a';
+    g.font = '700 24px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('Western Blot 泳道与后续新上样量智能校准方案', padX, 42);
+
+    g.fillStyle = '#475569';
+    g.font = '13.5px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillText(`纳入有效内参胶：${analysis.normGels.length} 块   |   泳道数：${rows.length} 道   |   校准模式：${modeLabel}   |   单孔警戒容量：${Number(mc.wellLimit).toFixed(1)} μL`, padX, 68);
+
+    // 4 枚 KPI 摘要卡
+    const kpiY = 84, kpiH = 54, kpiGap = 14;
+    const kpiW = (contentW - kpiGap * 3) / 4;
+    const kpis = [
+      { label: '综合一致性评级', val: analysis.rating.text, color: analysis.rating.color },
+      { label: '跨胶平均变异系数 (CV%)', val: analysis.normGels.length >= 2 ? `${analysis.meanCv.toFixed(1)}%` : '单胶参考', color: analysis.meanCv <= 10 ? '#059669' : (analysis.meanCv <= 18 ? '#0284c7' : '#d97706') },
+      { label: '平均胶间相关性 (Pearson r)', val: analysis.meanCorr !== null ? analysis.meanCorr.toFixed(3) : '单胶参考', color: analysis.meanCorr !== null && analysis.meanCorr >= 0.9 ? '#059669' : '#0284c7' },
+      { label: '统一每孔总体积 (样本+缓冲液)', val: `${analysis.totalVol.toFixed(1)} μL`, color: '#0369a1' },
+    ];
+    kpis.forEach((k, idx) => {
+      const kx = padX + idx * (kpiW + kpiGap);
+      drawRoundedRect(g, kx, kpiY, kpiW, kpiH, 9);
+      g.fillStyle = '#f8fafc';
+      g.fill();
+      g.strokeStyle = '#cbd5e1';
+      g.lineWidth = 1.2;
+      g.stroke();
+
+      g.fillStyle = '#64748b';
+      g.font = '600 11.5px -apple-system, "Microsoft YaHei", sans-serif';
+      g.textAlign = 'left';
+      g.fillText(k.label, kx + 14, kpiY + 20);
+      g.fillStyle = k.color;
+      g.font = '800 18px ui-monospace, "Microsoft YaHei", monospace';
+      g.fillText(k.val, kx + 14, kpiY + 44);
+    });
+
+    // 1) 核心泳道与新上样量对照表（大字号高亮，便于实验台移液加样）
+    g.fillStyle = '#0f172a';
+    g.font = '700 17px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('各泳道建议新上样量与补齐缓冲液明细表（精确至 0.1 μL）', padX, tableTitleY);
+
+    const cols = [
+      { title: '泳道', w: 74, align: 'center' },
+      { title: '样本名称', w: 224, align: 'left' },
+      { title: '综合内参 (Mean±SD)', w: 184, align: 'right' },
+      { title: '跨胶 CV%', w: 104, align: 'right' },
+      { title: '之前上样 (μL)', w: 132, align: 'right' },
+      { title: '建议新上样 (μL)', w: 214, align: 'right', highlight: true },
+      { title: '体积倍率', w: 106, align: 'right' },
+      { title: '需补齐缓冲液 (μL)', w: 176, align: 'right' },
+      { title: '每孔总体积 (μL)', w: 166, align: 'right' },
+    ];
+
+    drawRoundedRect(g, padX, tableHeadY, contentW, tableH, 10);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    // 高亮「建议新上样」整列底色
+    let hlX = padX;
+    let hlW = 0;
+    for (const col of cols) {
+      if (col.highlight) { hlW = col.w; break; }
+      hlX += col.w;
+    }
+    g.fillStyle = '#f0f9ff';
+    g.fillRect(hlX, tableHeadY + headRowH, hlW, tableH - headRowH - 1);
+
+    // 表头
+    g.fillStyle = '#f1f5f9';
+    g.fillRect(padX + 1, tableHeadY + 1, contentW - 2, headRowH - 1);
+    g.fillStyle = '#dbeafe';
+    g.fillRect(hlX, tableHeadY + 1, hlW, headRowH - 1);
+    g.strokeStyle = '#cbd5e1';
+    g.beginPath(); g.moveTo(padX, tableHeadY + headRowH); g.lineTo(padX + contentW, tableHeadY + headRowH); g.stroke();
+
+    let cxCol = padX;
+    cols.forEach(col => {
+      g.textAlign = col.align;
+      const tx = col.align === 'center' ? cxCol + col.w / 2 : (col.align === 'right' ? cxCol + col.w - 14 : cxCol + 14);
+      g.font = '700 13px -apple-system, "Microsoft YaHei", sans-serif';
+      g.fillStyle = col.highlight ? '#0369a1' : '#334155';
+      g.fillText(col.title, tx, tableHeadY + 27);
+      cxCol += col.w;
+    });
+
+    rows.forEach((r, idx) => {
+      const ry = tableHeadY + headRowH + idx * bodyRowH;
+      if (idx % 2 === 1) {
+        g.fillStyle = '#f8fafc';
+        g.fillRect(padX + 1, ry, hlX - padX - 1, bodyRowH);
+        g.fillRect(hlX + hlW, ry, padX + contentW - (hlX + hlW) - 1, bodyRowH);
+      }
+      if (r.warnHigh) {
+        g.fillStyle = '#fee2e2';
+        g.fillRect(hlX, ry, hlW, bodyRowH);
+      } else if (r.warnLow) {
+        g.fillStyle = '#fef3c7';
+        g.fillRect(hlX, ry, hlW, bodyRowH);
+      }
+      if (idx > 0) {
+        g.strokeStyle = '#e2e8f0';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(padX, ry); g.lineTo(padX + contentW, ry); g.stroke();
+      }
+
+      const newVolLabel = `${r.newVol.toFixed(1)} μL${r.warnHigh ? ' ⚠超孔容' : (r.warnLow ? ' ⚠偏低' : '')}`;
+      const vals = [
+        `L${r.lane}`,
+        r.label,
+        `${r.compMean.toFixed(3)} ± ${r.compSd.toFixed(3)}`,
+        analysis.normGels.length >= 2 ? `${r.cv.toFixed(1)}%` : '-',
+        `${r.oldVol.toFixed(1)}`,
+        newVolLabel,
+        `${r.volRatio.toFixed(2)}×`,
+        `${r.padBufVol.toFixed(1)} μL`,
+        `${analysis.totalVol.toFixed(1)} μL`,
+      ];
+
+      let xPos = padX;
+      cols.forEach((col, ci) => {
+        g.textAlign = col.align;
+        const tx = col.align === 'center' ? xPos + col.w / 2 : (col.align === 'right' ? xPos + col.w - 14 : xPos + 14);
+        if (ci === 0) {
+          g.fillStyle = '#0369a1';
+          g.font = '800 14px ui-monospace, monospace';
+        } else if (ci === 1) {
+          g.fillStyle = '#0f172a';
+          g.font = '700 14px -apple-system, "Microsoft YaHei", sans-serif';
+        } else if (ci === 3 && r.cv > 20) {
+          g.fillStyle = '#dc2626';
+          g.font = '700 13.5px ui-monospace, monospace';
+        } else if (ci === 5) {
+          g.fillStyle = r.warnHigh ? '#dc2626' : (r.warnLow ? '#b45309' : '#0369a1');
+          g.font = '800 16px ui-monospace, "Microsoft YaHei", monospace';
+        } else if (ci === 7) {
+          g.fillStyle = '#059669';
+          g.font = '700 14.5px ui-monospace, monospace';
+        } else {
+          g.fillStyle = '#334155';
+          g.font = '13.5px ui-monospace, monospace';
+        }
+        g.fillText(fitCanvasText(g, vals[ci], col.w - 20), tx, ry + 28);
+        xPos += col.w;
+      });
+    });
+
+    // 2) 下方直观「建议新上样量 + 补齐缓冲液」堆叠柱状图
+    drawRoundedRect(g, padX, chartCardY, contentW, chartCardH, 12);
+    g.fillStyle = '#f8fafc';
+    g.fill();
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    g.fillStyle = '#0f172a';
+    g.font = '700 16px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('各泳道加样体积配比示意图（蛋白样本新上样量 + 1× 上样缓冲液补齐）', padX + 20, chartCardY + 30);
+
+    // 图例
+    const lgX = padX + contentW - 430;
+    g.font = '12px -apple-system, "Microsoft YaHei", sans-serif';
+    g.fillStyle = '#0284c7'; g.fillRect(lgX, chartCardY + 18, 13, 13);
+    g.fillStyle = '#334155'; g.fillText('建议新上样量 (μL)', lgX + 19, chartCardY + 29);
+    g.fillStyle = '#a7f3d0'; g.fillRect(lgX + 148, chartCardY + 18, 13, 13);
+    g.strokeStyle = '#10b981'; g.strokeRect(lgX + 148, chartCardY + 18, 13, 13);
+    g.fillStyle = '#334155'; g.fillText('补齐缓冲液 (μL)', lgX + 167, chartCardY + 29);
+    g.fillStyle = '#dc2626'; g.fillRect(lgX + 286, chartCardY + 18, 13, 13);
+    g.fillStyle = '#334155'; g.fillText('超孔容警戒', lgX + 305, chartCardY + 29);
+
+    const pL = padX + 74, pR = padX + contentW - 30;
+    const pT = chartCardY + 56, pB = chartCardY + chartCardH - 58;
+    const pw = pR - pL, ph = pB - pT;
+    const maxY = Math.max(analysis.totalVol, ...rows.map(r => r.newVol), 2) * 1.22;
+
+    for (let t = 0; t <= 4; t++) {
+      const val = (maxY / 4) * t;
+      const yy = pB - (val / maxY) * ph;
+      g.strokeStyle = t === 0 ? '#94a3b8' : '#e2e8f0';
+      g.lineWidth = t === 0 ? 1.5 : 1;
+      g.beginPath(); g.moveTo(pL, yy); g.lineTo(pR, yy); g.stroke();
+      g.fillStyle = '#64748b';
+      g.font = '12px ui-monospace, monospace';
+      g.textAlign = 'right';
+      g.fillText(`${val.toFixed(1)} μL`, pL - 10, yy + 4);
+    }
+
+    // 每孔统一总体积虚线
+    const yTot = pB - (analysis.totalVol / maxY) * ph;
+    g.save();
+    g.strokeStyle = '#059669';
+    g.lineWidth = 1.4;
+    g.setLineDash([6, 4]);
+    g.beginPath(); g.moveTo(pL, yTot); g.lineTo(pR, yTot); g.stroke();
+    g.restore();
+    g.fillStyle = '#047857';
+    g.font = '700 11.5px ui-monospace, monospace';
+    g.textAlign = 'right';
+    g.fillText(`统一总体积 ${analysis.totalVol.toFixed(1)} μL`, pR - 4, yTot - 6);
+
+    // 若单孔警戒线在绘图区内，绘制红色警戒线
+    if (mc.wellLimit <= maxY && mc.wellLimit > 0) {
+      const yLim = pB - (mc.wellLimit / maxY) * ph;
+      g.save();
+      g.strokeStyle = '#dc2626';
+      g.lineWidth = 1.3;
+      g.setLineDash([4, 4]);
+      g.beginPath(); g.moveTo(pL, yLim); g.lineTo(pR, yLim); g.stroke();
+      g.restore();
+      g.fillStyle = '#dc2626';
+      g.font = '700 11px ui-monospace, monospace';
+      g.textAlign = 'left';
+      g.fillText(`孔容上限 ${Number(mc.wellLimit).toFixed(1)} μL`, pL + 6, yLim - 5);
+    }
+
+    const slotW = pw / Math.max(1, rows.length);
+    const barW = Math.max(22, Math.min(68, slotW * 0.56));
+    rows.forEach((r, i) => {
+      const cx = pL + slotW * (i + 0.5);
+      const sampleH = Math.max(2, (r.newVol / maxY) * ph);
+      const padH = Math.max(0, (r.padBufVol / maxY) * ph);
+      const bx = cx - barW / 2;
+      const sampleY = pB - sampleH;
+
+      // 补齐缓冲液上层柱
+      if (padH > 1) {
+        g.fillStyle = '#d1fae5';
+        g.fillRect(bx, sampleY - padH, barW, padH);
+        g.strokeStyle = '#34d399';
+        g.lineWidth = 1;
+        g.strokeRect(bx, sampleY - padH, barW, padH);
+      }
+
+      // 蛋白样本新上样量下层实心柱
+      g.fillStyle = r.warnHigh ? '#dc2626' : (r.warnLow ? '#f59e0b' : '#0284c7');
+      g.fillRect(bx, sampleY, barW, sampleH);
+
+      // 清晰大字标注新上样量与补液量
+      const topY = sampleY - padH;
+      g.textAlign = 'center';
+      g.fillStyle = r.warnHigh ? '#dc2626' : '#0369a1';
+      g.font = '800 13.5px ui-monospace, monospace';
+      g.fillText(`${r.newVol.toFixed(1)}μL`, cx, topY - (r.padBufVol > 0 ? 18 : 7));
+      if (r.padBufVol > 0) {
+        g.fillStyle = '#059669';
+        g.font = '600 11px ui-monospace, monospace';
+        g.fillText(`+液${r.padBufVol.toFixed(1)}`, cx, topY - 5);
+      }
+
+      // X 轴标签
+      g.fillStyle = '#0369a1';
+      g.font = '700 12.5px ui-monospace, monospace';
+      g.fillText(`L${r.lane}`, cx, pB + 18);
+      g.fillStyle = '#334155';
+      g.font = '12px -apple-system, "Microsoft YaHei", sans-serif';
+      g.fillText(fitCanvasText(g, r.label, Math.max(46, slotW - 8)), cx, pB + 36);
+    });
+
+    // 页脚与水印
+    g.fillStyle = '#64748b';
+    g.font = '12px -apple-system, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'left';
+    g.fillText(`注：所有体积均精确至 0.1 μL，建议新上样 + 补齐缓冲液 = 每孔统一总体积   |   导出时间: ${formatExportTimestamp()}`, padX, H - 16);
+    g.fillStyle = '#94a3b8';
+    g.font = '600 12.5px ui-monospace, monospace';
+    g.textAlign = 'right';
+    g.fillText('WB 灰度值自动分析仪 v5.0 · Author: XJTU-PZH', W - padX, H - 16);
+
+    c.toBlob(blob => {
+      downloadBlob(blob, filename);
+      showToast(`已导出：${filename}`);
+    }, 'image/png');
+  }
+
+  /**
    * 合成高清核对图 PNG（上：带编号与背景带的裁剪条带图；下：净灰度与相对比值柱状图）
    */
-  function exportQcFigure(slot) {
+  async function exportQcFigure(slot) {
     if (!slot.blot || !slot.quant || !slot.bands.length) return;
+    const base = (slot.blot.metadata.sourceFile || 'wb_qc').replace(/\.[^.]+$/, '');
+    const filename = await askExportFilename(`${base}_核对图QC`, '.png', '导出高清核对图 (PNG)');
+    if (!filename) return;
     const W = 1400, H = 920;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
@@ -6213,12 +6995,11 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 · Author: XJTU-PZH', W - 40, H - 14);
+    g.fillText('WB 灰度值自动分析仪 v5.0 · Author: XJTU-PZH', W - 40, H - 14);
 
     c.toBlob(blob => {
-      const base = (slot.blot.metadata.sourceFile || 'wb_qc').replace(/\.[^.]+$/, '');
-      downloadBlob(blob, `${base}_核对图QC.png`);
-      showToast('已导出高清核对图 PNG');
+      downloadBlob(blob, filename);
+      showToast(`已导出：${filename}`);
     }, 'image/png');
   }
 
@@ -6297,21 +7078,96 @@
   $('btnEditTargetSlot').addEventListener('click', () => switchTab('target'));
   $('btnEditControlSlot').addEventListener('click', () => switchTab('control'));
 
-  // 全局拖放支持
+  // 内参归一化页左右分区交互（左侧 = 目的蛋白 Target，右侧 = 内参蛋白 Control）
+  function setNormPasteSide(side) {
+    const targetSide = side === 'control' ? 'control' : 'target';
+    state.normPasteSide = targetSide;
+    const cardT = $('cardTargetSlot');
+    const cardC = $('cardControlSlot');
+    if (!cardT || !cardC) return;
+    cardT.classList.toggle('paste-active-target', targetSide === 'target');
+    cardC.classList.toggle('paste-active-control', targetSide === 'control');
+    $('hintPasteTarget').textContent = targetSide === 'target' ? '✓ 左侧激活 · Ctrl+V 导入目的蛋白' : '拖至左侧 / 移至左侧 Ctrl+V';
+    $('hintPasteControl').textContent = targetSide === 'control' ? '✓ 右侧激活 · Ctrl+V 导入内参蛋白' : '拖至右侧 / 移至右侧 Ctrl+V';
+  }
+
+  function detectNormSideFromPoint(clientX, targetEl) {
+    if (targetEl && targetEl.closest) {
+      if (targetEl.closest('#cardTargetSlot')) return 'target';
+      if (targetEl.closest('#cardControlSlot')) return 'control';
+    }
+    const cardT = $('cardTargetSlot');
+    const cardC = $('cardControlSlot');
+    if (cardT && cardC) {
+      const rT = cardT.getBoundingClientRect();
+      const rC = cardC.getBoundingClientRect();
+      if (rT.width > 0 && rC.width > 0) {
+        const splitX = (rT.right + rC.left) / 2;
+        return clientX <= splitX ? 'target' : 'control';
+      }
+    }
+    return clientX <= window.innerWidth / 2 ? 'target' : 'control';
+  }
+
+  function clearNormDragHighlight() {
+    $('cardTargetSlot').classList.remove('drag-over-target');
+    $('cardControlSlot').classList.remove('drag-over-control');
+    const mask = $('globalDragMask');
+    const card = $('globalDragCard');
+    mask.style.background = '';
+    card.style.borderColor = '';
+    card.style.color = '';
+    card.textContent = '释放文件即可立即自动框选并分析灰度值';
+  }
+
+  function updateNormDragHighlight(side) {
+    const isTarget = side !== 'control';
+    $('cardTargetSlot').classList.toggle('drag-over-target', isTarget);
+    $('cardControlSlot').classList.toggle('drag-over-control', !isTarget);
+    setNormPasteSide(isTarget ? 'target' : 'control');
+    const mask = $('globalDragMask');
+    const card = $('globalDragCard');
+    mask.style.background = 'rgba(15, 23, 42, 0.16)';
+    card.style.borderColor = isTarget ? '#0284c7' : '#059669';
+    card.style.color = isTarget ? '#0369a1' : '#065f46';
+    card.textContent = isTarget
+      ? '释放至左侧 → 导入目的蛋白图像 (Target)'
+      : '释放至右侧 → 导入内参蛋白图像 (Control)';
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (state.activeTab !== 'normalize') return;
+    setNormPasteSide(detectNormSideFromPoint(e.clientX, e.target));
+  });
+  window.addEventListener('pointerdown', (e) => {
+    if (state.activeTab !== 'normalize') return;
+    setNormPasteSide(detectNormSideFromPoint(e.clientX, e.target));
+  });
+
+  // 全局拖放支持（内参归一化页支持左=目的蛋白、右=内参蛋白精准分区释放）
   let dragCounter = 0;
   window.addEventListener('dragenter', (e) => {
     e.preventDefault();
     dragCounter++;
     $('globalDragMask').classList.add('show');
     $('dropOverlay').classList.add('dragover');
+    if (state.activeTab === 'normalize') {
+      updateNormDragHighlight(detectNormSideFromPoint(e.clientX, e.target));
+    }
   });
-  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (state.activeTab === 'normalize') {
+      updateNormDragHighlight(detectNormSideFromPoint(e.clientX, e.target));
+    }
+  });
   window.addEventListener('dragleave', (e) => {
     e.preventDefault();
     dragCounter = Math.max(0, dragCounter - 1);
     if (dragCounter === 0) {
       $('globalDragMask').classList.remove('show');
       $('dropOverlay').classList.remove('dragover');
+      clearNormDragHighlight();
     }
   });
   window.addEventListener('drop', (e) => {
@@ -6319,6 +7175,8 @@
     dragCounter = 0;
     $('globalDragMask').classList.remove('show');
     $('dropOverlay').classList.remove('dragover');
+    const dropSide = state.activeTab === 'normalize' ? detectNormSideFromPoint(e.clientX, e.target) : null;
+    clearNormDragHighlight();
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
       if (state.activeTab === 'multi_ctrl') {
         const editGel = getEditingMultiGel();
@@ -6328,13 +7186,20 @@
           if (editGel) closeMultiGelEditor();
           addFilesToMultiCtrl(e.dataTransfer.files);
         }
+      } else if (state.activeTab === 'normalize') {
+        if (e.dataTransfer.files.length >= 2) {
+          importFiles(e.dataTransfer.files);
+        } else {
+          setNormPasteSide(dropSide);
+          importFiles(e.dataTransfer.files, dropSide);
+        }
       } else {
         importFiles(e.dataTransfer.files);
       }
     }
   });
 
-  // 全局 Ctrl+V 粘贴本地文件或剪贴板截图支持
+  // 全局 Ctrl+V 粘贴本地文件或剪贴板截图支持（内参归一化页按左/右激活区分别导入 Target / Control）
   window.addEventListener('paste', (e) => {
     const cd = e.clipboardData;
     if (!cd) return;
@@ -6388,7 +7253,7 @@
       if (normalizedFiles.length >= 2) {
         importFiles(normalizedFiles);
       } else {
-        const role = !state.slots.target.blot ? 'target' : (!state.slots.control.blot ? 'control' : 'target');
+        const role = state.normPasteSide === 'control' ? 'control' : 'target';
         importFiles(normalizedFiles, role);
       }
     } else {
@@ -6473,6 +7338,7 @@
   });
   $('btnMcCopyTsv').addEventListener('click', copyMultiCtrlTsv);
   $('btnMcExportCsv').addEventListener('click', exportMultiCtrlCsv);
+  $('btnMcExportPng').addEventListener('click', exportMultiCtrlFigure);
 
   // 工具栏操作
   $('btnAutoDetect').addEventListener('click', () => runAutoDetect(currentSlot(), null));
@@ -6850,9 +7716,14 @@
     else exportSingleCsv(currentSlot());
   });
   $('btnExportQc').addEventListener('click', () => exportQcFigure(currentSlot()));
-  $('btnExportQcTop').addEventListener('click', () => exportQcFigure(currentSlot()));
+  $('btnExportQcTop').addEventListener('click', () => {
+    if (state.activeTab === 'normalize') exportNormFigure();
+    else if (state.activeTab === 'multi_ctrl' && !getEditingMultiGel()) exportMultiCtrlFigure();
+    else exportQcFigure(currentSlot());
+  });
   $('btnCopyNormTsv').addEventListener('click', copyNormTsv);
   $('btnExportNormCsv').addEventListener('click', exportNormCsv);
+  $('btnExportNormPng').addEventListener('click', exportNormFigure);
   $('inpNormCtrlCount').addEventListener('change', renderNormalizeView);
 
   window.addEventListener('resize', () => {
@@ -7041,12 +7912,19 @@
     if (e.target === manualModal) manualModal.classList.remove('open');
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && manualModal.classList.contains('open')) {
-      manualModal.classList.remove('open');
+    if (e.key === 'Escape') {
+      if ($('renameModal').classList.contains('open')) {
+        finishRenameModal(false);
+        return;
+      }
+      if (manualModal.classList.contains('open')) {
+        manualModal.classList.remove('open');
+      }
     }
   });
 
   // 初始渲染
+  setNormPasteSide('target');
   syncUiFromSlot();
 })();
 </script>
