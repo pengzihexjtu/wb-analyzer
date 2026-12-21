@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WB 灰度值自动分析仪 v5.1 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
+<title>WB 灰度值自动分析仪 v5.2 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -1368,7 +1368,7 @@
       </svg>
     </div>
     <div style="display:flex; align-items:center; flex-wrap:nowrap; white-space:nowrap;">
-      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.1</span></span>
+      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.2</span></span>
       <span class="brand-sub">16-bit .scn / .mscn / .tif 本地无损定量</span>
       <a class="author-badge" href="https://github.com/pengzihexjtu" target="_blank" rel="noopener noreferrer" title="访问作者 XJTU-PZH 的 GitHub 主页">Author · XJTU-PZH ↗</a>
     </div>
@@ -1924,7 +1924,7 @@
   <div class="footer-group">
     <span class="footer-inst">Precision Quantification · Xi'an Jiaotong University</span>
     <span class="footer-sep footer-inst-sep">|</span>
-    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.1 · Open Source</a>
+    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.2 · Open Source</a>
   </div>
 </footer>
 
@@ -2802,7 +2802,12 @@
       }
       if (bestInliers && bestInliers.length >= 2) {
         let sw = 0, mxW = 0, myW = 0;
-        for (const c of bestInliers) { sw += c.energy; mxW += c.energy * c.cx; myW += c.energy * c.cy; }
+        let minCx = Infinity, maxCx = -Infinity;
+        for (const c of bestInliers) {
+          sw += c.energy; mxW += c.energy * c.cx; myW += c.energy * c.cy;
+          if (c.cx < minCx) minCx = c.cx;
+          if (c.cx > maxCx) maxCx = c.cx;
+        }
         mxW /= sw; myW /= sw;
         let sxx = 0, sxy = 0;
         for (const c of bestInliers) {
@@ -2812,7 +2817,10 @@
         }
         if (sxx > 1e-6) {
           const deg = Math.atan(sxy / sxx) * 180 / Math.PI;
-          if (Math.abs(deg) < 0.35 || Math.abs(deg) > 25) return 0;
+          // 仅有 2 个内点时极易是竖大膜不同分子量的两个条带误连线，严格限制倾角 <= 6.5° 且横向跨度足够
+          const maxAllowedDeg = bestInliers.length >= 3 ? 20 : 6.5;
+          const spanOk = bestInliers.length >= 3 || (maxCx - minCx) >= dw * 0.05;
+          if (!spanOk || Math.abs(deg) < 0.35 || Math.abs(deg) > maxAllowedDeg) return 0;
           return Math.round(deg * 100) / 100;
         }
       }
@@ -3237,11 +3245,111 @@
   }
 
   /**
-   * 完整四边绿框 [leftX, topY, rightX, botY] 自动探测（支持横窄膜、竖大膜、整张大膜）+ 智能算法与参数推荐
+   * 求解 4×4 线性方程组（用于载物板二阶径向暗角 IRLS 拟合）
+   */
+  function solveLinear4(A, b) {
+    const M = A.map((row, i) => [row[0], row[1], row[2], row[3], b[i]]);
+    for (let i = 0; i < 4; i++) {
+      let piv = i;
+      for (let r = i + 1; r < 4; r++) {
+        if (Math.abs(M[r][i]) > Math.abs(M[piv][i])) piv = r;
+      }
+      if (Math.abs(M[piv][i]) < 1e-12) return [0, 0, 0, 0];
+      if (piv !== i) { const tmp = M[i]; M[i] = M[piv]; M[piv] = tmp; }
+      const div = M[i][i];
+      for (let c = i; c <= 4; c++) M[i][c] /= div;
+      for (let r = 0; r < 4; r++) {
+        if (r === i) continue;
+        const f = M[r][i];
+        for (let c = i; c <= 4; c++) M[r][c] -= f * M[i][c];
+      }
+    }
+    return [M[0][4], M[1][4], M[2][4], M[3][4]];
+  }
+
+  /**
+   * 4 参数 IRLS 载物板径向暗角与倾斜光照背景建模：
+   * B(x,y) = c0 + c1*nx + c2*ny + c3*(nx^2 + ny^2)
+   * 通过非对称鲁棒权重自动剔除高信号膜与蛋白条带，把四周暗角与载物板拉平为平坦 0 基准。
+   */
+  function fitVignettePlate(small, dw, dh, is16Bit) {
+    const cx = (dw - 1) * 0.5;
+    const cy = (dh - 1) * 0.5;
+    const invX = 1.0 / Math.max(1.0, cx);
+    const invY = 1.0 / Math.max(1.0, cy);
+    const step = Math.max(2, Math.floor(Math.min(dw, dh) / 90));
+    const pts = [];
+    for (let y = 4; y < dh - 4; y += step) {
+      const ny = (y - cy) * invY;
+      const rOff = y * dw;
+      for (let x = 4; x < dw - 4; x += step) {
+        const nx = (x - cx) * invX;
+        pts.push([nx, ny, nx * nx + ny * ny, small[rOff + x]]);
+      }
+    }
+    if (pts.length < 16) return [0, 0, 0, 0];
+    const allV = pts.map(p => p[3]);
+    const initCut = percentileFromArray(allV, 0.70);
+    let c = [percentileFromArray(allV, 0.30), 0, 0, 0];
+    const spreadGuard = is16Bit ? 80 : 6;
+
+    for (let iter = 0; iter < 4; iter++) {
+      const res = new Float64Array(pts.length);
+      const resArr = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const rv = p[3] - (c[0] + c[1] * p[0] + c[2] * p[1] + c[3] * p[2]);
+        res[i] = rv;
+        resArr.push(rv);
+      }
+      const rMed = percentileFromArray(resArr, 0.35);
+      const absR = [];
+      for (let i = 0; i < pts.length; i++) {
+        if (res[i] <= rMed + spreadGuard) absR.push(Math.abs(res[i] - rMed));
+      }
+      const rMad = Math.max(is16Bit ? 2.0 : 0.4, (absR.length ? percentileFromArray(absR, 0.50) : 1.0) * 1.4826);
+
+      const A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+      const B = [0, 0, 0, 0];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const d = res[i] - rMed;
+        let wt;
+        if (iter === 0) {
+          wt = p[3] <= initCut ? 1.0 : 0.0;
+        } else {
+          if (d > 2.2 * rMad) wt = 0.0;
+          else if (d < -3.0 * rMad) wt = 0.2;
+          else wt = 1.0;
+        }
+        if (wt <= 0) continue;
+        const phi0 = 1.0, phi1 = p[0], phi2 = p[1], phi3 = p[2];
+        const v = p[3];
+        B[0] += wt * phi0 * v; B[1] += wt * phi1 * v; B[2] += wt * phi2 * v; B[3] += wt * phi3 * v;
+        A[0][0] += wt * phi0 * phi0; A[0][1] += wt * phi0 * phi1; A[0][2] += wt * phi0 * phi2; A[0][3] += wt * phi0 * phi3;
+        A[1][1] += wt * phi1 * phi1; A[1][2] += wt * phi1 * phi2; A[1][3] += wt * phi1 * phi3;
+        A[2][2] += wt * phi2 * phi2; A[2][3] += wt * phi2 * phi3;
+        A[3][3] += wt * phi3 * phi3;
+      }
+      A[1][0] = A[0][1]; A[2][0] = A[0][2]; A[3][0] = A[0][3];
+      A[2][1] = A[1][2]; A[3][1] = A[1][3]; A[3][2] = A[2][3];
+      const nextC = solveLinear4(A, B);
+      if (Number.isFinite(nextC[0])) c = nextC;
+    }
+    return c;
+  }
+
+  /**
+   * 完整四边绿框 [leftX, topY, rightX, botY] 自动探测（v5.2 终极抗发光液污渍 + 光学真边界重合版）：
+   * 1) 4 参数 IRLS 径向暗角平整，彻底消除四周暗角干扰；
+   * 2) 摒弃易被紧贴膜外的 ECL 发光液云团骗偏的 BFS 外包框，改用「对数压缩跨列块水平直线梯度投票 + 外侧真跌落门槛 + 低谷止步防撞载物板框」，
+   *    先在全分辨率上精准锁定物理膜上/下边界（对淡灰膜、极窄强带膜、沾满发光液污渍的膜、竖大膜全免疫）；
+   * 3) 再在干净的膜带水平走廊 [memTopY .. memBotY] 内锁定左/右物理边界，并以线性光学 45% 阶跃肩部精修实现像素级完全重合！
    */
   function detectMembraneAndAutoParams(blot, sig, bands, rawBandHeights, madRef) {
     const w = blot.width;
     const h = blot.height;
+    const is16 = blot.bitDepth === 16;
     const bxMin = Math.min(...bands.map(b => b.x0));
     const bxMax = Math.max(...bands.map(b => b.x1));
     const byMin = Math.min(...bands.map(b => b.y0));
@@ -3249,14 +3357,14 @@
     const bandSpanH = Math.max(10, byMax - byMin + 1);
     const bandSpanW = Math.max(20, bxMax - bxMin + 1);
 
-    // 默认绿框回退值（整张全屏无白底载物板图时使用）
+    // 默认绿框回退值（整张全屏无载物板图时使用）
     let memLeftX = Math.max(0, bxMin - Math.max(28, Math.round(bandSpanW * 0.15)));
     let memRightX = Math.min(w - 1, bxMax + Math.max(28, Math.round(bandSpanW * 0.15)));
     let memTopY = Math.max(0, byMin - Math.max(18, Math.round(bandSpanH * 0.9)));
     let memBotY = Math.min(h - 1, byMax + Math.max(18, Math.round(bandSpanH * 0.9)));
     let hasCroppedMembrane = false;
 
-    // 在降采样图上用「主条带泛洪膜连通域 + 行/列覆盖率去毛刺」精确提取完整四边膜矩形
+    // 1) 降采样拟合 4 参数径向暗角与倾斜光照曲面，把载物板拉平为平坦 0 基准
     const sc = Math.max(1, Math.floor(Math.max(w, h) / 700));
     const dw = Math.max(16, Math.floor(w / sc));
     const dh = Math.max(16, Math.floor(h / sc));
@@ -3267,127 +3375,396 @@
       for (let sx = 0; sx < dw; sx++) small[sy * dw + sx] = sig[rOff + Math.min(w - 1, sx * sc)];
     }
 
+    const vc = fitVignettePlate(small, dw, dh, is16);
+    const cxD = (dw - 1) * 0.5, cyD = (dh - 1) * 0.5;
+    const invXD = 1.0 / Math.max(1.0, cxD), invYD = 1.0 / Math.max(1.0, cyD);
     const mx = dh > 120 ? Math.floor(dw * 0.04) : 0;
     const my = dh > 120 ? Math.floor(dh * 0.04) : 0;
-    const plateSamples = [];
+
+    const flatSamples = [];
     for (let sy = my; sy < dh - my; sy += 2) {
+      const ny = (sy - cyD) * invYD;
       const rOff = sy * dw;
-      for (let sx = mx; sx < dw - mx; sx += 2) plateSamples.push(small[rOff + sx]);
+      for (let sx = mx; sx < dw - mx; sx += 2) {
+        const nx = (sx - cxD) * invXD;
+        flatSamples.push(small[rOff + sx] - (vc[0] + vc[1] * nx + vc[2] * ny + vc[3] * (nx * nx + ny * ny)));
+      }
     }
-    const plateP50 = percentileFromArray(plateSamples, 0.50);
-    const plateDev = plateSamples.map(v => Math.abs(v - plateP50));
-    const plateMad = percentileFromArray(plateDev, 0.50) + 1e-6;
+    const flatP30 = percentileFromArray(flatSamples, 0.30);
+    const devGuard = is16 ? 60 : 5;
+    const flatDev = [];
+    for (let i = 0; i < flatSamples.length; i++) {
+      if (flatSamples[i] <= flatP30 + devGuard) flatDev.push(Math.abs(flatSamples[i] - flatP30));
+    }
+    const flatMad = Math.max(is16 ? 1.5 : 0.3, flatDev.length ? percentileFromArray(flatDev, 0.50) : 1.0);
 
-    // 以所有条带框中心点作为种子，同时在条带周边局部估算膜自身底色
-    const seedX = Math.max(mx + 1, Math.min(dw - mx - 2, Math.round(((bxMin + bxMax) * 0.5) / sc)));
-    const seedY = Math.max(my + 1, Math.min(dh - my - 2, Math.round(((byMin + byMax) * 0.5) / sc)));
-    const locR = Math.max(30, Math.round(Math.min(dw, dh) * 0.09));
+    const cxF = (w - 1) * 0.5, cyF = (h - 1) * 0.5;
+    const invXF = 1.0 / Math.max(1.0, cxF), invYF = 1.0 / Math.max(1.0, cyF);
+    const flatRel = (x, y) => {
+      const nx = (x - cxF) * invXF;
+      const ny = (y - cyF) * invYF;
+      return sig[y * w + x] - (vc[0] + vc[1] * nx + vc[2] * ny + vc[3] * (nx * nx + ny * ny)) - flatP30;
+    };
+
+    // 在条带周边估算干净膜底色台阶（低分位 P18，避开强条带拉高）
+    const seedX = Math.round((bxMin + bxMax) * 0.5);
+    const seedY = Math.round((byMin + byMax) * 0.5);
+    const locRx = Math.max(100, Math.round(w * 0.24));
+    const locRy = Math.max(50, Math.round(h * 0.12));
+    const elevCut = 3.5 * 1.4826 * flatMad;
     const locMem = [];
-    for (let sy = Math.max(my, seedY - locR); sy <= Math.min(dh - my - 1, seedY + locR); sy++) {
-      const rOff = sy * dw;
-      for (let sx = Math.max(mx, seedX - locR); sx <= Math.min(dw - mx - 1, seedX + locR); sx++) {
-        const v = small[rOff + sx];
-        if (v > plateP50 + 3.0 * 1.4826 * plateMad) locMem.push(v);
+    const stepS = Math.max(2, Math.floor(Math.min(w, h) / 360));
+    for (let y = Math.max(my * sc, seedY - locRy); y <= Math.min(h - my * sc - 1, seedY + locRy); y += stepS) {
+      for (let x = Math.max(mx * sc, seedX - locRx); x <= Math.min(w - mx * sc - 1, seedX + locRx); x += stepS) {
+        const v = flatRel(x, y);
+        if (v > elevCut) locMem.push(v);
       }
     }
-    const memFloor = locMem.length > 20 ? percentileFromArray(locMem, 0.25) : plateP50;
-    const memStep = memFloor - plateP50;
-    const minStep = Math.max(blot.bitDepth === 16 ? 28.0 : 3.0, 4.0 * 1.4826 * plateMad);
+    const memFloorStep = locMem.length > 25 ? percentileFromArray(locMem, 0.18) : 0;
+    const minStep = Math.max(is16 ? 22.0 : 2.5, 3.8 * 1.4826 * flatMad);
 
-    if (memStep > minStep) {
-      const memThresh = plateP50 + Math.max(
-        blot.bitDepth === 16 ? 22.0 : 2.5,
-        Math.min(memStep * 0.42, 4.5 * 1.4826 * plateMad + memStep * 0.22)
-      );
-      const mMask = new Uint8Array(dw * dh);
-      for (let sy = Math.max(1, my); sy < dh - Math.max(1, my); sy++) {
-        const rOff = sy * dw;
-        for (let sx = Math.max(1, mx); sx < dw - Math.max(1, mx); sx++) {
-          const idx = rOff + sx;
-          const avg = (small[idx] + small[idx - 1] + small[idx + 1] + small[idx - dw] + small[idx + dw]) * 0.2;
-          if (avg > memThresh) mMask[idx] = 1;
+    if (memFloorStep > minStep) {
+      // 2) 分辨率自适应步长 ds（1375×1100 为 1，2750×2200 高清 .mscn/.scn 为 2），
+      //    保证不同分辨率下光学边缘过渡带与差分核物理尺度完全一致！
+      const ds = Math.max(1, Math.round(Math.max(w, h) / 1300));
+      const s0 = Math.max(is16 ? 25.0 : 2.5, 2.5 * 1.4826 * flatMad);
+      const rawCap = is16
+        ? Math.max(260.0, Math.min(1800.0, memFloorStep * 5.0))
+        : Math.max(24.0, Math.min(120.0, memFloorStep * 5.0));
+      const plateDropRaw = Math.max(is16 ? 16.0 : 2.0, Math.min(memFloorStep * 0.42, 3.8 * 1.4826 * flatMad));
+      const memInsideRaw = Math.max(is16 ? 26.0 : 3.0, memFloorStep * 0.55);
+      const minJumpRaw = is16 ? 20.0 : 2.5;
+      const sigLogGrad = 0.20;
+
+      const detectTopBottomInSpan = (spanX0, spanX1) => {
+        const spanW = Math.max(12, spanX1 - spanX0 + 1);
+        const K = Math.max(6, Math.min(24, Math.floor(spanW / Math.max(6, 16 * ds))));
+        const blkW = Math.max(3, Math.floor(spanW / K));
+        const ySearchTop = h > 160 ? Math.max(4 * ds, Math.floor(h * 0.07)) : 2;
+        const ySearchBot = h > 160 ? Math.min(h - 4 * ds - 1, Math.floor(h * 0.93)) : (h - 3);
+        const yCount = Math.floor((ySearchBot - ySearchTop) / ds) + 1;
+        if (yCount < 16) return null;
+
+        const blkLog = new Array(K);
+        const blkRaw = new Array(K);
+        for (let bi = 0; bi < K; bi++) {
+          const x0 = spanX0 + bi * blkW;
+          const x1 = Math.min(spanX1, x0 + blkW - 1);
+          const xStep = Math.max(1, Math.floor((x1 - x0) / 8));
+          const pL = new Float64Array(yCount);
+          const pR = new Float64Array(yCount);
+          for (let yi = 0; yi < yCount; yi++) {
+            const y = ySearchTop + yi * ds;
+            const bufR = [];
+            const bufL = [];
+            for (let x = x0; x <= x1; x += xStep) {
+              const v = flatRel(x, y);
+              bufR.push(v);
+              const vc2 = v <= 0 ? 0 : (v > rawCap ? rawCap : v);
+              bufL.push(Math.log(1.0 + vc2 / s0));
+            }
+            pR[yi] = percentileFromArray(bufR, 0.50);
+            pL[yi] = percentileFromArray(bufL, 0.50);
+          }
+          blkLog[bi] = pL;
+          blkRaw[bi] = pR;
         }
-      }
 
-      // 从全部条带中心同时作为 BFS 种子泛洪，准确拿到整块裁剪膜（不论窄膜还是竖大膜）
-      const vis = new Uint8Array(dw * dh);
-      const q = new Int32Array(dw * dh);
-      let hd = 0, tl = 0;
-      for (const b of bands) {
-        const sx = Math.max(1, Math.min(dw - 2, Math.round(((b.x0 + b.x1) * 0.5) / sc)));
-        const sy = Math.max(1, Math.min(dh - 2, Math.round(((b.y0 + b.y1) * 0.5) / sc)));
-        const sIdx = sy * dw + sx;
-        if (mMask[sIdx] && !vis[sIdx]) { vis[sIdx] = 1; q[tl++] = sIdx; }
-      }
+        const upScore = new Float64Array(yCount);
+        const dnScore = new Float64Array(yCount);
+        const rowMedRaw = new Float64Array(yCount);
+        const rowMinRaw = new Float64Array(yCount);
+        for (let yi = 3; yi < yCount - 3; yi++) {
+          const rVals = [];
+          const gUps = [];
+          const gDns = [];
+          let hitUp = 0, hitDn = 0;
+          for (let bi = 0; bi < K; bi++) {
+            const pL = blkLog[bi];
+            rVals.push(blkRaw[bi][yi]);
+            const gu1 = (pL[yi + 1] + pL[yi + 2]) * 0.5 - (pL[yi - 1] + pL[yi - 2]) * 0.5;
+            const gu2 = (pL[yi + 2] + pL[yi + 3]) * 0.5 - (pL[yi - 2] + pL[yi - 3]) * 0.5;
+            const gu = Math.max(gu1, gu2 * 0.88);
+            const gd1 = (pL[yi - 1] + pL[yi - 2]) * 0.5 - (pL[yi + 1] + pL[yi + 2]) * 0.5;
+            const gd2 = (pL[yi - 2] + pL[yi - 3]) * 0.5 - (pL[yi + 2] + pL[yi + 3]) * 0.5;
+            const gd = Math.max(gd1, gd2 * 0.88);
+            gUps.push(gu > 0 ? gu : 0);
+            gDns.push(gd > 0 ? gd : 0);
+            if (gu > sigLogGrad) hitUp++;
+            if (gd > sigLogGrad) hitDn++;
+          }
+          rowMedRaw[yi] = percentileFromArray(rVals, 0.50);
+          rowMinRaw[yi] = percentileFromArray(rVals, 0.20);
+          const fUp = hitUp / K;
+          const fDn = hitDn / K;
+          upScore[yi] = (percentileFromArray(gUps, 0.50) * 0.65 + percentileFromArray(gUps, 0.35) * 0.35) * fUp * fUp;
+          dnScore[yi] = (percentileFromArray(gDns, 0.50) * 0.65 + percentileFromArray(gDns, 0.35) * 0.35) * fDn * fDn;
+        }
 
-      const rowCounts = new Int32Array(dh);
-      const colCounts = new Int32Array(dw);
-      let cMinX = dw, cMaxX = 0, cMinY = dh, cMaxY = 0, memArea = 0;
-      while (hd < tl) {
-        const cur = q[hd++];
-        const cy = Math.floor(cur / dw);
-        const cx = cur - cy * dw;
-        memArea++;
-        rowCounts[cy]++;
-        colCounts[cx]++;
-        if (cx < cMinX) cMinX = cx;
-        if (cx > cMaxX) cMaxX = cx;
-        if (cy < cMinY) cMinY = cy;
-        if (cy > cMaxY) cMaxY = cy;
-        const nbs = [cur - 1, cur + 1, cur - dw, cur + dw];
-        for (const nb of nbs) {
-          if (nb >= 0 && nb < dw * dh && mMask[nb] && !vis[nb]) {
-            vis[nb] = 1;
-            q[tl++] = nb;
+        const byMinI = Math.max(3, Math.min(yCount - 4, Math.floor((byMin - ySearchTop) / ds)));
+        const byMaxI = Math.max(3, Math.min(yCount - 4, Math.floor((byMax - ySearchTop) / ds)));
+        const nbVals = [];
+        for (let yi = byMinI; yi <= byMaxI; yi++) nbVals.push(rowMedRaw[yi]);
+        const nearBandMed = Math.max(memFloorStep, nbVals.length ? percentileFromArray(nbVals, 0.25) : memFloorStep);
+        const valleyDropCut = Math.max(plateDropRaw, Math.min(memFloorStep * 0.60, nearBandMed * 0.24));
+
+        // 向外探索：遇连续纯载物板或宽低谷立刻止步，绝不跨白缝撞载物板框
+        let limitUpI = 3, plateRun = 0, valleyRun = 0;
+        for (let yi = byMinI; yi >= 3; yi--) {
+          if (rowMedRaw[yi] < plateDropRaw) plateRun++; else plateRun = 0;
+          if (rowMedRaw[yi] < valleyDropCut) valleyRun++; else valleyRun = 0;
+          if (plateRun >= 7 || valleyRun >= 16) { limitUpI = yi; break; }
+        }
+        let limitDnI = yCount - 4;
+        plateRun = 0; valleyRun = 0;
+        for (let yi = byMaxI; yi <= yCount - 4; yi++) {
+          if (rowMedRaw[yi] < plateDropRaw) plateRun++; else plateRun = 0;
+          if (rowMedRaw[yi] < valleyDropCut) valleyRun++; else valleyRun = 0;
+          if (plateRun >= 7 || valleyRun >= 16) { limitDnI = yi; break; }
+        }
+
+        let bestTopI = byMinI, bestTopVal = -1, minOutT = nearBandMed;
+        for (let yi = byMinI; yi >= limitUpI; yi--) {
+          if (rowMedRaw[yi] < minOutT) minOutT = rowMedRaw[yi];
+          if (bestTopVal > 0.25 && minOutT < nearBandMed * 0.25 && rowMedRaw[yi] > minOutT * 2.5 + plateDropRaw) break;
+          if (upScore[yi] <= 0.02) continue;
+          const o1 = Math.max(0, yi - 4), o2 = Math.max(0, yi - 8);
+          const outLow = Math.min(rowMedRaw[o1], rowMedRaw[o2]);
+          const outMin = Math.min(rowMinRaw[o1], rowMinRaw[o2]);
+          const inVal = rowMedRaw[Math.min(yCount - 1, yi + 4)];
+          if (inVal < memInsideRaw) continue;
+          const bonus = outMin < plateDropRaw * 1.25 ? 2.2 : (outLow < memFloorStep * 1.15 ? 1.1 : 0.12);
+          const val = upScore[yi] * bonus;
+          if (val > bestTopVal) { bestTopVal = val; bestTopI = yi; }
+        }
+
+        let bestBotI = byMaxI, bestBotVal = -1, minOutB = nearBandMed;
+        for (let yi = byMaxI; yi <= limitDnI; yi++) {
+          if (rowMedRaw[yi] < minOutB) minOutB = rowMedRaw[yi];
+          if (bestBotVal > 0.25 && minOutB < nearBandMed * 0.25 && rowMedRaw[yi] > minOutB * 2.5 + plateDropRaw) break;
+          if (dnScore[yi] <= 0.02) continue;
+          const o1 = Math.min(yCount - 1, yi + 4), o2 = Math.min(yCount - 1, yi + 8);
+          const outLow = Math.min(rowMedRaw[o1], rowMedRaw[o2]);
+          const outMin = Math.min(rowMinRaw[o1], rowMinRaw[o2]);
+          const inVal = rowMedRaw[Math.max(0, yi - 4)];
+          if (inVal < memInsideRaw) continue;
+          const bonus = outMin < plateDropRaw * 1.25 ? 2.2 : (outLow < memFloorStep * 1.15 ? 1.1 : 0.12);
+          const val = dnScore[yi] * bonus;
+          if (val > bestBotVal) { bestBotVal = val; bestBotI = yi; }
+        }
+        if (bestTopVal <= 0 || bestBotVal <= 0) return null;
+
+        const topEdges = [];
+        const botEdges = [];
+        for (let bi = 0; bi < K; bi++) {
+          const pL = blkLog[bi], pR = blkRaw[bi];
+          const t0 = Math.max(2, bestTopI - 7), t1 = Math.min(yCount - 3, bestTopI + 7);
+          let bg = -1e18, by = bestTopI;
+          for (let yi = t0; yi <= t1; yi++) {
+            const gv = (pL[yi + 1] + pL[yi + 2]) - (pL[yi - 1] + pL[yi - 2]);
+            if (gv > bg) { bg = gv; by = yi; }
+          }
+          if (bg > sigLogGrad * 1.1) {
+            const vOut = Math.min(pR[Math.max(0, by - 3)], pR[Math.max(0, by - 5)]);
+            const vIn = Math.min(rawCap, Math.max(pR[Math.min(yCount - 1, by + 3)], pR[Math.min(yCount - 1, by + 5)]));
+            let snapped = by;
+            if (vIn > vOut + minJumpRaw) {
+              const midV = vOut + 0.45 * (vIn - vOut);
+              for (let sy = Math.max(t0, by - 2); sy <= Math.min(t1, by + 5); sy++) {
+                if (pR[sy] >= midV) { snapped = sy; break; }
+              }
+            }
+            topEdges.push(ySearchTop + snapped * ds);
+          }
+
+          const b0 = Math.max(2, bestBotI - 7), b1 = Math.min(yCount - 3, bestBotI + 7);
+          bg = -1e18; by = bestBotI;
+          for (let yi = b0; yi <= b1; yi++) {
+            const gv = (pL[yi - 1] + pL[yi - 2]) - (pL[yi + 1] + pL[yi + 2]);
+            if (gv > bg) { bg = gv; by = yi; }
+          }
+          if (bg > sigLogGrad * 1.1) {
+            const vOut = Math.min(pR[Math.min(yCount - 1, by + 3)], pR[Math.min(yCount - 1, by + 5)]);
+            const vIn = Math.min(rawCap, Math.max(pR[Math.max(0, by - 3)], pR[Math.max(0, by - 5)]));
+            let snapped = by;
+            if (vIn > vOut + minJumpRaw) {
+              const midV = vOut + 0.45 * (vIn - vOut);
+              for (let sy = Math.min(b1, by + 2); sy >= Math.max(b0, by - 5); sy--) {
+                if (pR[sy] >= midV) { snapped = sy; break; }
+              }
+            }
+            botEdges.push(ySearchTop + snapped * ds);
           }
         }
-      }
+        const fT = topEdges.length >= 3 ? Math.round(percentileFromArray(topEdges, 0.72)) : (ySearchTop + bestTopI * ds);
+        const fB = botEdges.length >= 3 ? Math.round(percentileFromArray(botEdges, 0.28)) : (ySearchTop + bestBotI * ds);
+        return [fT, fB];
+      };
 
-      if (memArea > 120 && (cMaxX - cMinX) < dw * 0.90 && (cMaxY - cMinY) < dh * 0.90) {
-        hasCroppedMembrane = true;
-        let maxRowC = 0, maxColC = 0;
-        for (let y = cMinY; y <= cMaxY; y++) if (rowCounts[y] > maxRowC) maxRowC = rowCounts[y];
-        for (let x = cMinX; x <= cMaxX; x++) if (colCounts[x] > maxColC) maxColC = colCounts[x];
+      const detectLeftRightInCorridor = (refT, refB) => {
+        const memH = Math.max(6, refB - refT + 1);
+        const corrY0 = Math.min(refB, refT + Math.max(2 * ds, Math.floor(memH / 8)));
+        const corrY1 = Math.max(corrY0, refB - Math.max(2 * ds, Math.floor(memH / 8)));
+        const KV = Math.max(4, Math.min(16, Math.floor((corrY1 - corrY0 + 1) / Math.max(4, 6 * ds))));
+        const blkH = Math.max(2, Math.floor((corrY1 - corrY0 + 1) / KV));
+        const xSearchL = w > 160 ? Math.max(4 * ds, Math.floor(w * 0.05)) : 2;
+        const xSearchR = w > 160 ? Math.min(w - 4 * ds - 1, Math.floor(w * 0.95)) : (w - 3);
+        const xCount = Math.floor((xSearchR - xSearchL) / ds) + 1;
+        if (xCount < 16) return null;
 
-        // 1) 采用高覆盖率初筛（>= 85% 宽/高），先剔除手工斜剪膜导致的梯形突出尖角
-        let tY = cMinY, bY = cMaxY, lX = cMinX, rX = cMaxX;
-        for (let y = cMinY; y <= cMaxY; y++) { if (rowCounts[y] >= maxRowC * 0.85) { tY = y; break; } }
-        for (let y = cMaxY; y >= cMinY; y--) { if (rowCounts[y] >= maxRowC * 0.85) { bY = y; break; } }
-        for (let x = cMinX; x <= cMaxX; x++) { if (colCounts[x] >= maxColC * 0.85) { lX = x; break; } }
-        for (let x = cMaxX; x >= cMinX; x--) { if (colCounts[x] >= maxColC * 0.85) { rX = x; break; } }
-
-        // 2) 最大内接纯膜逐边收紧校验：反复检查四条边在膜掩码内的覆盖纯度（需 >= 95%），
-        // 确保即使裁膜两边不等宽或旋转拉平后有斜切边，绿框四个角也 100% 全部落在膜内（且不切入蓝框条带）
-        const bMinXs = Math.floor(bxMin / sc), bMaxXs = Math.ceil(bxMax / sc);
-        const bMinYs = Math.floor(byMin / sc), bMaxYs = Math.ceil(byMax / sc);
-        const edgePurityH = (y, x0, x1) => {
-          let hit = 0, tot = Math.max(1, x1 - x0 + 1);
-          const rOff = y * dw;
-          for (let x = x0; x <= x1; x++) if (vis[rOff + x]) hit++;
-          return hit / tot;
-        };
-        const edgePurityV = (x, y0, y1) => {
-          let hit = 0, tot = Math.max(1, y1 - y0 + 1);
-          for (let y = y0; y <= y1; y++) if (vis[y * dw + x]) hit++;
-          return hit / tot;
-        };
-
-        for (let iter = 0; iter < 40; iter++) {
-          let shrunk = false;
-          if (tY < bMinYs && edgePurityH(tY, lX, rX) < 0.95) { tY++; shrunk = true; }
-          if (bY > bMaxYs && edgePurityH(bY, lX, rX) < 0.95) { bY--; shrunk = true; }
-          if (lX < bMinXs && edgePurityV(lX, tY, bY) < 0.95) { lX++; shrunk = true; }
-          if (rX > bMaxXs && edgePurityV(rX, tY, bY) < 0.95) { rX--; shrunk = true; }
-          if (!shrunk) break;
+        const colLog = new Array(KV);
+        const colRaw = new Array(KV);
+        for (let bi = 0; bi < KV; bi++) {
+          const y0 = corrY0 + bi * blkH;
+          const y1 = Math.min(corrY1, y0 + blkH - 1);
+          const yStep = Math.max(1, Math.floor((y1 - y0) / 6));
+          const pL = new Float64Array(xCount);
+          const pR = new Float64Array(xCount);
+          for (let xi = 0; xi < xCount; xi++) {
+            const x = xSearchL + xi * ds;
+            const bufR = [];
+            const bufL = [];
+            for (let y = y0; y <= y1; y += yStep) {
+              const v = flatRel(x, y);
+              bufR.push(v);
+              const vc2 = v <= 0 ? 0 : (v > rawCap ? rawCap : v);
+              bufL.push(Math.log(1.0 + vc2 / s0));
+            }
+            pR[xi] = percentileFromArray(bufR, 0.50);
+            pL[xi] = percentileFromArray(bufL, 0.50);
+          }
+          colLog[bi] = pL;
+          colRaw[bi] = pR;
         }
 
-        // 3) 额外安全向内收缩裕量，使绿框稳稳内嵌于膜边界之内（不切入蓝框）
-        const insetY = Math.max(3, Math.round(h * 0.0038));
-        const insetX = Math.max(4, Math.round(w * 0.0038));
-        memLeftX = Math.min(bxMin, Math.max(0, lX * sc + insetX));
-        memRightX = Math.max(bxMax, Math.min(w - 1, (rX + 1) * sc - insetX));
-        memTopY = Math.min(byMin, Math.max(0, tY * sc + insetY));
-        memBotY = Math.max(byMax, Math.min(h - 1, (bY + 1) * sc - insetY));
+        const lScore = new Float64Array(xCount);
+        const rScore = new Float64Array(xCount);
+        const colMedRaw = new Float64Array(xCount);
+        const colMinRaw = new Float64Array(xCount);
+        for (let xi = 3; xi < xCount - 3; xi++) {
+          const cVals = [];
+          const gLs = [];
+          const gRs = [];
+          let hitL = 0, hitR = 0;
+          for (let bi = 0; bi < KV; bi++) {
+            const pL = colLog[bi];
+            cVals.push(colRaw[bi][xi]);
+            const gl1 = (pL[xi + 1] + pL[xi + 2]) * 0.5 - (pL[xi - 1] + pL[xi - 2]) * 0.5;
+            const gl2 = (pL[xi + 2] + pL[xi + 3]) * 0.5 - (pL[xi - 2] + pL[xi - 3]) * 0.5;
+            const gl = Math.max(gl1, gl2 * 0.88);
+            const gr1 = (pL[xi - 1] + pL[xi - 2]) * 0.5 - (pL[xi + 1] + pL[xi + 2]) * 0.5;
+            const gr2 = (pL[xi - 2] + pL[xi - 3]) * 0.5 - (pL[xi + 2] + pL[xi + 3]) * 0.5;
+            const gr = Math.max(gr1, gr2 * 0.88);
+            gLs.push(gl > 0 ? gl : 0);
+            gRs.push(gr > 0 ? gr : 0);
+            if (gl > sigLogGrad) hitL++;
+            if (gr > sigLogGrad) hitR++;
+          }
+          colMedRaw[xi] = percentileFromArray(cVals, 0.50);
+          colMinRaw[xi] = percentileFromArray(cVals, 0.20);
+          const fLf = hitL / KV, fRf = hitR / KV;
+          lScore[xi] = (percentileFromArray(gLs, 0.50) * 0.65 + percentileFromArray(gLs, 0.35) * 0.35) * fLf * fLf;
+          rScore[xi] = (percentileFromArray(gRs, 0.50) * 0.65 + percentileFromArray(gRs, 0.35) * 0.35) * fRf * fRf;
+        }
+
+        const bxMinI = Math.max(3, Math.min(xCount - 4, Math.floor((bxMin - xSearchL) / ds)));
+        const bxMaxI = Math.max(3, Math.min(xCount - 4, Math.floor((bxMax - xSearchL) / ds)));
+        const corrBodyV = [];
+        const cStep = Math.max(1, Math.floor((bxMaxI - bxMinI) / 40));
+        for (let xi = bxMinI; xi <= bxMaxI; xi += cStep) corrBodyV.push(colMedRaw[xi]);
+        const corrMed = Math.max(memFloorStep, corrBodyV.length ? percentileFromArray(corrBodyV, 0.25) : memFloorStep);
+        const lrValleyCut = Math.max(plateDropRaw * 1.15, Math.min(memFloorStep * 0.52, corrMed * 0.22));
+
+        let limLI = 3, limRI = xCount - 4, runP = 0, runV = 0;
+        for (let xi = bxMinI; xi >= 3; xi--) {
+          if (colMedRaw[xi] < plateDropRaw) runP++; else runP = 0;
+          if (colMedRaw[xi] < lrValleyCut) runV++; else runV = 0;
+          if (runP >= 5 || runV >= 12) { limLI = xi; break; }
+        }
+        runP = 0; runV = 0;
+        for (let xi = bxMaxI; xi <= xCount - 4; xi++) {
+          if (colMedRaw[xi] < plateDropRaw) runP++; else runP = 0;
+          if (colMedRaw[xi] < lrValleyCut) runV++; else runV = 0;
+          if (runP >= 5 || runV >= 12) { limRI = xi; break; }
+        }
+
+        // 跨谷重升止步（Valley-Rebound Guard）：绝不越过膜外白缝低谷撞上载物板外框
+        let bestLI = bxMinI, bestLV = -1, minOutL = corrMed;
+        for (let xi = bxMinI; xi >= limLI; xi--) {
+          if (colMedRaw[xi] < minOutL) minOutL = colMedRaw[xi];
+          if (bestLV > 0.25 && minOutL < corrMed * 0.25 && colMedRaw[xi] > minOutL * 2.5 + plateDropRaw) break;
+          if (lScore[xi] <= 0.02) continue;
+          const o1 = Math.max(0, xi - 4), o2 = Math.max(0, xi - 8);
+          const outLow = Math.min(colMedRaw[o1], colMedRaw[o2]);
+          const outMin = Math.min(colMinRaw[o1], colMinRaw[o2]);
+          const inVal = colMedRaw[Math.min(xCount - 1, xi + 4)];
+          if (inVal < memInsideRaw) continue;
+          const bonus = outMin < plateDropRaw * 1.25 ? 2.2 : (outLow < memFloorStep * 1.15 ? 1.1 : 0.12);
+          const val = lScore[xi] * bonus;
+          if (val > bestLV) { bestLV = val; bestLI = xi; }
+        }
+
+        let bestRI = bxMaxI, bestRV = -1, minOutR = corrMed;
+        for (let xi = bxMaxI; xi <= limRI; xi++) {
+          if (colMedRaw[xi] < minOutR) minOutR = colMedRaw[xi];
+          if (bestRV > 0.25 && minOutR < corrMed * 0.25 && colMedRaw[xi] > minOutR * 2.5 + plateDropRaw) break;
+          if (rScore[xi] <= 0.02) continue;
+          const o1 = Math.min(xCount - 1, xi + 4), o2 = Math.min(xCount - 1, xi + 8);
+          const outLow = Math.min(colMedRaw[o1], colMedRaw[o2]);
+          const outMin = Math.min(colMinRaw[o1], colMinRaw[o2]);
+          const inVal = colMedRaw[Math.max(0, xi - 4)];
+          if (inVal < memInsideRaw) continue;
+          const bonus = outMin < plateDropRaw * 1.25 ? 2.2 : (outLow < memFloorStep * 1.15 ? 1.1 : 0.12);
+          const val = rScore[xi] * bonus;
+          if (val > bestRV) { bestRV = val; bestRI = xi; }
+        }
+        if (bestLV <= 0 || bestRV <= 0) return null;
+
+        let rawL = bestLI, rawR = bestRI;
+        {
+          const vOut = Math.min(colMedRaw[Math.max(0, rawL - 3)], colMedRaw[Math.max(0, rawL - 5)]);
+          const vIn = Math.min(rawCap, Math.max(colMedRaw[Math.min(xCount - 1, rawL + 3)], colMedRaw[Math.min(xCount - 1, rawL + 5)]));
+          if (vIn > vOut + minJumpRaw) {
+            const midV = vOut + 0.45 * (vIn - vOut);
+            for (let sx = Math.max(3, rawL - 2); sx <= Math.min(xCount - 4, rawL + 5); sx++) {
+              if (colMedRaw[sx] >= midV) { rawL = sx; break; }
+            }
+          }
+        }
+        {
+          const vOut = Math.min(colMedRaw[Math.min(xCount - 1, rawR + 3)], colMedRaw[Math.min(xCount - 1, rawR + 5)]);
+          const vIn = Math.min(rawCap, Math.max(colMedRaw[Math.max(0, rawR - 3)], colMedRaw[Math.max(0, rawR - 5)]));
+          if (vIn > vOut + minJumpRaw) {
+            const midV = vOut + 0.45 * (vIn - vOut);
+            for (let sx = Math.min(xCount - 4, rawR + 2); sx >= Math.max(3, rawR - 5); sx--) {
+              if (colMedRaw[sx] >= midV) { rawR = sx; break; }
+            }
+          }
+        }
+        return [xSearchL + rawL * ds, xSearchL + rawR * ds];
+      };
+
+      // Pass 1：先跨条带水平范围锁上下物理边界
+      const tb1 = detectTopBottomInSpan(bxMin, bxMax);
+      if (tb1) {
+        hasCroppedMembrane = true;
+        let refT = tb1[0], refB = tb1[1];
+        let refL = memLeftX, refR = memRightX;
+        // Pass 2：在纯净膜带走廊 [refT..refB] 内锁左右物理边界
+        const lr = detectLeftRightInCorridor(refT, refB);
+        if (lr) {
+          refL = lr[0]; refR = lr[1];
+          // Pass 3：若大膜上初始自动检出的条带极窄偏边，按整膜完整宽度复核上下边
+          if ((bxMax - bxMin) < w * 0.12 && (refR - refL) > (bxMax - bxMin) * 2.2) {
+            const mX = Math.max(4, Math.floor((refR - refL) * 0.06));
+            const tb2 = detectTopBottomInSpan(refL + mX, refR - mX);
+            if (tb2) { refT = tb2[0]; refB = tb2[1]; }
+          }
+        }
+        memLeftX = Math.min(bxMin, Math.max(0, refL));
+        memRightX = Math.max(bxMax, Math.min(w - 1, refR));
+        memTopY = Math.min(byMin, Math.max(0, refT));
+        memBotY = Math.max(byMax, Math.min(h - 1, refB));
       }
     }
 
@@ -6756,7 +7133,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.1 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -7046,7 +7423,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.1 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -7180,7 +7557,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.1 · Author: XJTU-PZH', W - 40, H - 14);
+    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - 40, H - 14);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
