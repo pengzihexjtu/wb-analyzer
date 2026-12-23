@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WB 灰度值自动分析仪 v5.3 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
+<title>WB 灰度值自动分析仪 v5.6 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -1368,7 +1368,7 @@
       </svg>
     </div>
     <div style="display:flex; align-items:center; flex-wrap:nowrap; white-space:nowrap;">
-      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.3</span></span>
+      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.6</span></span>
       <span class="brand-sub">16-bit .scn / .mscn / .tif 本地无损定量</span>
       <a class="author-badge" href="https://github.com/pengzihexjtu" target="_blank" rel="noopener noreferrer" title="访问作者 XJTU-PZH 的 GitHub 主页">Author · XJTU-PZH ↗</a>
     </div>
@@ -1473,7 +1473,7 @@
       <div class="canvas-stage" id="canvasStage">
         <canvas id="blotCanvas"></canvas>
         <div class="stage-hud" id="stageHud" style="display:none;">X: 0, Y: 0 | Raw: -</div>
-        <div class="stage-hint" id="stageHint" style="display:none;">滚轮缩放 · 右键/空白拖拽平移 · 拖动蓝框或四角微调 · 拖动绿框上/下/左/右边可手动调膜边界 · Delete 删除选中框</div>
+        <div class="stage-hint" id="stageHint" style="display:none;">滚轮缩放 · 右键/空白拖拽平移 · 拖动蓝框或四角微调 · 选中框 Ctrl+C/Ctrl+V 复制粘贴（自动从左到右重编号） · 拖动绿框调膜边界 · Delete 删除</div>
 
         <!-- 初始拖放层 -->
         <div class="drop-overlay" id="dropOverlay">
@@ -1540,8 +1540,8 @@
               </div>
             </div>
             <select id="selBgMethod">
-              <option value="local_rim" selected>局部边缘法 (Local Rim)</option>
-              <option value="rolling_disk">滚动圆盘法 (Rolling Disk)</option>
+              <option value="rolling_disk" selected>滚动圆盘法 (Rolling Disk)</option>
+              <option value="local_rim">局部边缘法 (Local Rim)</option>
             </select>
           </div>
           <div class="field">
@@ -1555,7 +1555,7 @@
             <div class="bg-diag-tags" id="bgDiagText"></div>
             <span class="help-tip" data-tip="bg_auto_diag">?</span>
           </div>
-          <div class="field" id="fieldRim">
+          <div class="field" id="fieldRim" style="display:none;">
             <div class="field-label-row">
               <label for="inpRimThickness">边缘背景带厚度 (px)</label>
               <div style="display:flex; align-items:center; gap:4px;">
@@ -1565,7 +1565,7 @@
             </div>
             <input type="number" id="inpRimThickness" min="2" max="40" value="5" />
           </div>
-          <div class="field" id="fieldDisk" style="display:none;">
+          <div class="field" id="fieldDisk">
             <div class="field-label-row">
               <label for="inpDiskRadius">滚动圆盘半径 (px)</label>
               <div style="display:flex; align-items:center; gap:4px;">
@@ -1924,7 +1924,7 @@
   <div class="footer-group">
     <span class="footer-inst">Precision Quantification · Xi'an Jiaotong University</span>
     <span class="footer-sep footer-inst-sep">|</span>
-    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.3 · Open Source</a>
+    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.6 · Open Source</a>
   </div>
 </footer>
 
@@ -2052,7 +2052,12 @@
           </tbody>
         </table>
         <div class="manual-callout">
-          <strong>水平灰度曲线等距精准自动框选（v5.3 新增）：</strong>程序会自动提取扣除膜底色后的整膜宽<strong>水平灰度分布曲线 (Lane Profile)</strong>，通过峰谷梳齿晶格拟合自动测定电泳梳子的真实泳道节距与准确泳道数（同时支持连续泳道与中间留空 Marker 泳道），确保<strong>所有框之间的间距一致、框宽/框高与垂直高度齐平一致</strong>，并以 <code>FWHM</code> 联合轮廓精准贴合条带边缘，不切主信号也不含多余杂带。
+          <strong>最大条带标准居中框选、防误报降敏与精准实心绿框（v5.6 升级）：</strong>
+          <br>• <strong>精准实心膜绿框（消除白场右拉外扩白边）：</strong>采用 <code>62%</code> 实心膜光学内肩定位与「分块中位数滤噪实心内收 (Solid-Interior Inward Snap)」，彻底消除拉白场时绿框上下外飘 2~5px 的模糊过渡晕，让四边绿色虚线紧贴裁剪膜真实实心边沿；同时所有蓝色条带框自动严格服从绿框范围，绝不反撑绿框。
+          <br>• 程序结合整膜宽<strong>水平灰度分布曲线 (Lane Profile)</strong>与三重信噪比/波谷防误报校验准确识别真实条带（大幅降低对非条带阴影与背景噪点的误报灵敏度），并以同一排中<strong>最宽、最高的条带</strong>画刚好完整包住它的矩形框作为统一标准，根据每条带真实中心自动调整框的水平与垂直位置，让<strong>每一条带稳稳处于各自矩形框的正中央</strong>。
+          <br>• <strong>绿框拖动实时联动条带框：</strong>手动拖动绿色虚线膜边界的任意一边（上/下/左/右）时，所有条带框会<strong>实时同步调整/收紧</strong>并严格约束在绿框范围之内，绝不会越过绿色虚线边界；拖动结束自动重算定量与最佳滚动圆盘半径。
+          <br>• <strong>选中框 Ctrl+C / Ctrl+V 复制粘贴：</strong>点击选中任意一个泳道框后，按 <span class="kbd">Ctrl+C</span> 复制，再将鼠标移到漏检的极弱条带上（或直接）按 <span class="kbd">Ctrl+V</span> 即可粘贴出完全同尺寸的新框；粘贴、添加或拖动跨越其他框后，系统均会自动按<strong>从左到右重新编号（L1~Ln）</strong>。
+          <br>• <strong>默认滚动圆盘法：</strong>所有导入条带默认使用<strong>滚动圆盘法 (Rolling Disk)</strong>并自动判定最佳圆盘半径（严格限制在四边绿框内滚动），您也可随时在右侧下拉框手动切换为<strong>局部边缘法 (Local Rim)</strong>。
         </div>
         <div class="manual-callout">
           <strong>智能背景扣除算法自动选择与参数自适应（v3.0 新增）：</strong>导入图像后，程序自动在四边绿框内诊断 3 项物理指标并自动切换最佳算法：
@@ -3572,8 +3577,8 @@
             const vIn = Math.min(rawCap, Math.max(pR[Math.min(yCount - 1, by + 3)], pR[Math.min(yCount - 1, by + 5)]));
             let snapped = by;
             if (vIn > vOut + minJumpRaw) {
-              const midV = vOut + 0.45 * (vIn - vOut);
-              for (let sy = Math.max(t0, by - 2); sy <= Math.min(t1, by + 5); sy++) {
+              const midV = vOut + 0.62 * (vIn - vOut);
+              for (let sy = Math.max(t0, by - 1); sy <= Math.min(t1, by + 6); sy++) {
                 if (pR[sy] >= midV) { snapped = sy; break; }
               }
             }
@@ -3591,16 +3596,16 @@
             const vIn = Math.min(rawCap, Math.max(pR[Math.max(0, by - 3)], pR[Math.max(0, by - 5)]));
             let snapped = by;
             if (vIn > vOut + minJumpRaw) {
-              const midV = vOut + 0.45 * (vIn - vOut);
-              for (let sy = Math.min(b1, by + 2); sy >= Math.max(b0, by - 5); sy--) {
+              const midV = vOut + 0.62 * (vIn - vOut);
+              for (let sy = Math.min(b1, by + 1); sy >= Math.max(b0, by - 6); sy--) {
                 if (pR[sy] >= midV) { snapped = sy; break; }
               }
             }
             botEdges.push(ySearchTop + snapped * ds);
           }
         }
-        const fT = topEdges.length >= 3 ? Math.round(percentileFromArray(topEdges, 0.72)) : (ySearchTop + bestTopI * ds);
-        const fB = botEdges.length >= 3 ? Math.round(percentileFromArray(botEdges, 0.28)) : (ySearchTop + bestBotI * ds);
+        const fT = topEdges.length >= 3 ? Math.round(percentileFromArray(topEdges, 0.78)) : (ySearchTop + bestTopI * ds);
+        const fB = botEdges.length >= 3 ? Math.round(percentileFromArray(botEdges, 0.22)) : (ySearchTop + bestBotI * ds);
         return [fT, fB];
       };
 
@@ -3728,8 +3733,8 @@
           const vOut = Math.min(colMedRaw[Math.max(0, rawL - 3)], colMedRaw[Math.max(0, rawL - 5)]);
           const vIn = Math.min(rawCap, Math.max(colMedRaw[Math.min(xCount - 1, rawL + 3)], colMedRaw[Math.min(xCount - 1, rawL + 5)]));
           if (vIn > vOut + minJumpRaw) {
-            const midV = vOut + 0.45 * (vIn - vOut);
-            for (let sx = Math.max(3, rawL - 2); sx <= Math.min(xCount - 4, rawL + 5); sx++) {
+            const midV = vOut + 0.62 * (vIn - vOut);
+            for (let sx = Math.max(3, rawL - 1); sx <= Math.min(xCount - 4, rawL + 6); sx++) {
               if (colMedRaw[sx] >= midV) { rawL = sx; break; }
             }
           }
@@ -3738,8 +3743,8 @@
           const vOut = Math.min(colMedRaw[Math.min(xCount - 1, rawR + 3)], colMedRaw[Math.min(xCount - 1, rawR + 5)]);
           const vIn = Math.min(rawCap, Math.max(colMedRaw[Math.max(0, rawR - 3)], colMedRaw[Math.max(0, rawR - 5)]));
           if (vIn > vOut + minJumpRaw) {
-            const midV = vOut + 0.45 * (vIn - vOut);
-            for (let sx = Math.min(xCount - 4, rawR + 2); sx >= Math.max(3, rawR - 5); sx--) {
+            const midV = vOut + 0.62 * (vIn - vOut);
+            for (let sx = Math.min(xCount - 4, rawR + 1); sx >= Math.max(3, rawR - 6); sx--) {
               if (colMedRaw[sx] >= midV) { rawR = sx; break; }
             }
           }
@@ -3764,10 +3769,99 @@
             if (tb2) { refT = tb2[0]; refB = tb2[1]; }
           }
         }
-        memLeftX = Math.min(bxMin, Math.max(0, refL));
-        memRightX = Math.max(bxMax, Math.min(w - 1, refR));
-        memTopY = Math.min(byMin, Math.max(0, refT));
-        memBotY = Math.max(byMax, Math.min(h - 1, refB));
+
+        // 不再用初始蓝框反向把物理膜绿框撑出膜外（后续由 clampBandsToMembrane 让蓝框严格服从真实绿框）
+        let fL = Math.max(0, Math.min(w - 1, Math.round(refL)));
+        let fR = Math.max(fL + 1, Math.min(w - 1, Math.round(refR)));
+        let fT = Math.max(0, Math.min(h - 1, Math.round(refT)));
+        let fB = Math.max(fT + 1, Math.min(h - 1, Math.round(refB)));
+
+        // Pass 4 (v5.6)：分块中位数滤噪实心膜内收（Solid-Interior Inward Snap）
+        // 彻底消除白场往右拉时外围 2~5px 模糊过渡晕及斜裁白角，同时保护淡灰膜不误缩
+        if ((fR - fL) > 20 && (fB - fT) > 12) {
+          const inL = fL + Math.max(4 * ds, Math.floor((fR - fL) / 10));
+          const inR = fR - Math.max(4 * ds, Math.floor((fR - fL) / 10));
+          const inT = fT + Math.max(3 * ds, Math.floor((fB - fT) / 6));
+          const inB = fB - Math.max(3 * ds, Math.floor((fB - fT) / 6));
+          const intVals = [];
+          const sx2 = Math.max(1, Math.floor((inR - inL) / 60));
+          const sy2 = Math.max(1, Math.floor((inB - inT) / 24));
+          for (let y = inT; y <= inB; y += sy2) {
+            for (let x = inL; x <= inR; x += sx2) intVals.push(flatRel(x, y));
+          }
+          if (intVals.length >= 20) {
+            const memSolidMed = percentileFromArray(intVals, 0.25);
+            const absMinCut = blot.bitDepth === 16 ? 20.0 : 2.5;
+            const solidCut = Math.max(Math.max(absMinCut, 3.8 * 1.4826 * flatMad), memSolidMed * 0.56);
+            const maxInTuckY = Math.min(Math.floor((fB - fT) / 5), 14 * ds);
+            const maxInTuckX = Math.min(Math.floor((fR - fL) / 10), 14 * ds);
+
+            const nBlkX = 16;
+            const blkWX = Math.max(2, Math.floor((inR - inL + 1) / nBlkX));
+            const blkMeds = [];
+            const tmpB = [];
+            const evalRowP20 = (y) => {
+              blkMeds.length = 0;
+              for (let bi = 0; bi < nBlkX; bi++) {
+                const xa = inL + bi * blkWX;
+                const xb = Math.min(inR, xa + blkWX - 1);
+                const st = Math.max(1, Math.floor((xb - xa) / 6));
+                tmpB.length = 0;
+                for (let x = xa; x <= xb; x += st) tmpB.push(flatRel(x, y));
+                if (tmpB.length) blkMeds.push(percentileFromArray(tmpB, 0.50));
+              }
+              return blkMeds.length ? percentileFromArray(blkMeds, 0.20) : 0;
+            };
+
+            let newT = fT;
+            for (let y = fT; y <= fT + maxInTuckY; y += ds) {
+              if (evalRowP20(y) >= solidCut) { newT = y; break; }
+            }
+            let newB = fB;
+            for (let y = fB; y >= fB - maxInTuckY; y -= ds) {
+              if (evalRowP20(y) >= solidCut) { newB = y; break; }
+            }
+            if (newB - newT >= Math.max(12 * ds, Math.floor((byMax - byMin) * 0.8))) {
+              fT = newT;
+              fB = newB;
+            }
+
+            const cT = fT + Math.max(2 * ds, Math.floor((fB - fT) / 8));
+            const cB = fB - Math.max(2 * ds, Math.floor((fB - fT) / 8));
+            const nBlkY = Math.max(4, Math.min(12, Math.floor((cB - cT + 1) / Math.max(2, 4 * ds))));
+            const blkHY = Math.max(2, Math.floor((cB - cT + 1) / nBlkY));
+            const evalColP25 = (x) => {
+              blkMeds.length = 0;
+              for (let bi = 0; bi < nBlkY; bi++) {
+                const ya = cT + bi * blkHY;
+                const yb = Math.min(cB, ya + blkHY - 1);
+                const st = Math.max(1, Math.floor((yb - ya) / 4));
+                tmpB.length = 0;
+                for (let y = ya; y <= yb; y += st) tmpB.push(flatRel(x, y));
+                if (tmpB.length) blkMeds.push(percentileFromArray(tmpB, 0.50));
+              }
+              return blkMeds.length ? percentileFromArray(blkMeds, 0.25) : 0;
+            };
+
+            let newL = fL;
+            for (let x = fL; x <= fL + maxInTuckX; x += ds) {
+              if (evalColP25(x) >= solidCut) { newL = x; break; }
+            }
+            let newR = fR;
+            for (let x = fR; x >= fR - maxInTuckX; x -= ds) {
+              if (evalColP25(x) >= solidCut) { newR = x; break; }
+            }
+            if (newR - newL >= Math.max(24 * ds, Math.floor((bxMax - bxMin) * 0.8))) {
+              fL = newL;
+              fR = newR;
+            }
+          }
+        }
+
+        memLeftX = fL;
+        memRightX = fR;
+        memTopY = fT;
+        memBotY = fB;
       }
     }
 
@@ -3837,7 +3931,102 @@
   }
 
   /**
-   * V5.3 自动条带检测引擎：
+   * 将所有条带框实时约束在四边绿色虚线框 [leftX, topY, rightX, botY] 之内（拖动绿框时实时联动，绝不越界）
+   * 若传入 sourceBands（拖动前快照），则采用非破坏性计算：往回拉大绿框时自动无损恢复原尺寸。
+   */
+  function clampBandsToMembrane(bands, membrane, blotW, blotH, sourceBands = null) {
+    if (!bands || !bands.length || !membrane) return false;
+    const memL = Math.max(0, Math.round(membrane.leftX ?? 0));
+    const memR = Math.min(blotW - 1, Math.round(membrane.rightX ?? (blotW - 1)));
+    const memT = Math.max(0, Math.round(membrane.topY ?? 0));
+    const memB = Math.min(blotH - 1, Math.round(membrane.botY ?? (blotH - 1)));
+    const memW = Math.max(4, memR - memL + 1);
+    const memH = Math.max(4, memB - memT + 1);
+
+    const src = (sourceBands && sourceBands.length === bands.length) ? sourceBands : bands;
+    const origW = Math.max(4, ...src.map(b => b.x1 - b.x0 + 1));
+    const origH = Math.max(4, ...src.map(b => b.y1 - b.y0 + 1));
+
+    // 1) 垂直方向：优先保持统一框高与条带居中；若越界则先适度对称收紧框高，再严格钳位进 [memT, memB]
+    let targetH = Math.max(4, Math.min(origH, memH));
+    if (origH <= memH) {
+      let minSymH = origH;
+      let anyOutY = false;
+      for (const sb of src) {
+        if (sb.y0 < memT || sb.y1 > memB) {
+          anyOutY = true;
+          const cy = 0.5 * (sb.y0 + sb.y1);
+          if (cy >= memT + 3 && cy <= memB - 3) {
+            const availHalf = Math.min(cy - memT, memB - cy);
+            const symH = Math.floor(availHalf * 2) + 1;
+            if (symH < minSymH) minSymH = symH;
+          }
+        }
+      }
+      if (anyOutY && minSymH >= Math.max(8, Math.round(origH * 0.62))) {
+        targetH = Math.max(4, Math.min(origH, minSymH));
+      }
+    }
+
+    // 2) 水平方向：若绿框总宽小于所有框并排总宽则统一缩小框宽，否则保持统一框宽并严格钳位进 [memL, memR]
+    let targetW = Math.max(4, Math.min(origW, memW));
+    if (src.length > 1 && targetW * src.length > memW) {
+      targetW = Math.max(4, Math.floor(memW / src.length));
+    }
+
+    const xs = new Array(src.length);
+    let changed = false;
+    for (let i = 0; i < src.length; i++) {
+      const sb = src[i];
+      const cx = 0.5 * (sb.x0 + sb.x1);
+      const cy = 0.5 * (sb.y0 + sb.y1);
+
+      let ny0 = Math.round(cy - (targetH - 1) * 0.5);
+      ny0 = Math.max(memT, Math.min(memB - targetH + 1, ny0));
+      const ny1 = ny0 + targetH - 1;
+
+      let nx0 = Math.round(cx - (targetW - 1) * 0.5);
+      nx0 = Math.max(memL, Math.min(memR - targetW + 1, nx0));
+      xs[i] = nx0;
+
+      if (bands[i].y0 !== ny0 || bands[i].y1 !== ny1) changed = true;
+      bands[i].y0 = ny0;
+      bands[i].y1 = ny1;
+    }
+
+    // 防止横向推入绿框后相邻框互相重叠（按左到右顺序展开再从右到左回推）
+    if (src.length > 1) {
+      const order = src.map((_, i) => i).sort((a, b) => xs[a] - xs[b]);
+      for (let k = 1; k < order.length; k++) {
+        const prev = order[k - 1], cur = order[k];
+        if (xs[cur] < xs[prev] + targetW) {
+          xs[cur] = xs[prev] + targetW;
+        }
+      }
+      const last = order[order.length - 1];
+      if (xs[last] + targetW - 1 > memR) {
+        xs[last] = Math.max(memL, memR - targetW + 1);
+        for (let k = order.length - 2; k >= 0; k--) {
+          const cur = order[k], next = order[k + 1];
+          if (xs[cur] + targetW > xs[next]) {
+            xs[cur] = Math.max(memL, xs[next] - targetW);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < src.length; i++) {
+      const nx0 = Math.max(memL, Math.min(memR - targetW + 1, xs[i]));
+      const nx1 = Math.min(memR, nx0 + targetW - 1);
+      if (bands[i].x0 !== nx0 || bands[i].x1 !== nx1) changed = true;
+      bands[i].x0 = nx0;
+      bands[i].x1 = nx1;
+    }
+    return changed;
+  }
+
+  /**
+   * V5.5 自动条带检测引擎：
    * 1) 全膜宽纯净单排主带提取（按列扣物理膜内纯底色 colMemBg，免疫黑膜/暗角/上下多排杂带）；
    * 2) 基于水平灰度分布曲线 (Lane Profile) 的「峰谷梳齿晶格拟合 (Peak-minus-Valley Comb Lattice)」，
    *    自动精准测定泳道周期节距 P 与全部真实泳道数量（完美识别平顶/双肩/弱条带及中间 Marker 空泳道）；
@@ -4210,10 +4399,10 @@
     for (let x = 0; x < rw; x++) if (xSmooth[x] < maxProf * 0.25) lowVals.push(xSmooth[x]);
     const profNoise = lowVals.length > 10 ? percentileFromArray(lowVals, 0.50) : 0;
 
-    // 6) 高灵敏度提取水平曲线候选峰，并合并同一平顶/双肩条带的微凹子峰
+    // 6) 稳健提取水平曲线候选峰（降低对弱噪点/非条带起伏的误报灵敏度），并合并同一平顶/双肩条带的微凹子峰
     const minInitDist = Math.max(8, Math.round(12 * ds));
-    const rawPeaks = findPeaks1D(xSmooth, Math.max(maxProf * 0.025, 1.0), minInitDist)
-      .filter(p => p.height >= Math.max(maxProf * 0.12, profNoise * 3.15));
+    const rawPeaks = findPeaks1D(xSmooth, Math.max(maxProf * 0.045, 1.0), minInitDist)
+      .filter(p => p.height >= Math.max(maxProf * 0.18, profNoise * 4.0));
 
     let candPeaks = [];
     for (const p of rawPeaks) {
@@ -4269,7 +4458,7 @@
       const filtered = candPeaks.filter(p => {
         const c = Math.max(0, Math.min(rw - 1, Math.round(p.center)));
         const wBand = p.rBound - p.lBound + 1;
-        return xVertSm[c] >= maxVC * 0.16 && wBand <= 120 * ds;
+        return xVertSm[c] >= maxVC * 0.22 && wBand <= 110 * ds;
       });
       if (filtered.length) candPeaks = filtered;
     }
@@ -4391,29 +4580,40 @@
         slotInfos.push({ m, gx, pkV, pVal, vcV });
       }
 
+      // 降敏防误报：要求更显著的峰高、更深的泳道间波谷突出度、清晰的垂直条带对比度及对载物板噪声的绝对信噪比
+      const absNoiseFloor = Math.max(6.0 * plateMad, blot.bitDepth === 16 ? 35.0 : 4.0);
       for (const si of slotInfos) {
-        const hOk = si.pkV >= Math.max(slotMaxH * 0.16, Math.min(slotMaxH * 0.28, profNoise * 3.15));
-        const promOk = si.pVal >= Math.max(slotMaxH * 0.055, si.pkV * 0.15);
-        const vcOk = maxVC <= 0 || si.vcV >= maxVC * 0.18;
+        const hOk = si.pkV >= Math.max(Math.max(slotMaxH * 0.22, absNoiseFloor), Math.min(slotMaxH * 0.30, profNoise * 3.6));
+        const promOk = si.pVal >= Math.max(Math.max(slotMaxH * 0.085, si.pkV * 0.22), profNoise * 1.4);
+        const vcOk = maxVC <= 0 || si.vcV >= Math.max(maxVC * 0.23, absNoiseFloor);
         if (hOk && promOk && vcOk) {
           finalSlots.push(si.m);
           finalCenters.push(si.gx);
         }
       }
 
-      // 剔除紧贴膜裁剪边 (< 1.35*P) 且前后隔开 >= 2 个空位的单孤点伪影，保留主连通群
-      if (finalSlots.length >= 3) {
+      // 剔除孤立的弱非条带伪影（无论在膜边缘还是膜内，孤立且强度偏弱的小斑块一律过滤）
+      if (finalSlots.length >= 2) {
         const trimC = [], trimS = [];
         for (let i = 0; i < finalSlots.length; i++) {
+          const v = sampleLin1D(xSmooth, finalCenters[i]);
+          const vc = sampleLin1D(xVertSm, finalCenters[i]);
           const nearEdge = !roi && (finalCenters[i] < bestPitch * 1.35 || finalCenters[i] > rw - bestPitch * 1.35);
           const isoLeft = (i === 0) || (finalSlots[i] - finalSlots[i - 1] >= 3);
           const isoRight = (i === finalSlots.length - 1) || (finalSlots[i + 1] - finalSlots[i] >= 3);
-          if (nearEdge && isoLeft && isoRight) continue;
+          const isolated = isoLeft && isoRight;
+          const isoGap2 = ((i === 0) || (finalSlots[i] - finalSlots[i - 1] >= 2)) &&
+            ((i === finalSlots.length - 1) || (finalSlots[i + 1] - finalSlots[i] >= 2));
+          if (nearEdge && isolated) continue;
+          if (isolated && v < slotMaxH * 0.50) continue;
+          if (isoGap2 && v < slotMaxH * 0.38 && (maxVC <= 0 || vc < maxVC * 0.40)) continue;
           trimC.push(finalCenters[i]);
           trimS.push(finalSlots[i]);
         }
-        if (trimS.length >= 2) { finalCenters = trimC; finalSlots = trimS; }
+        if (trimS.length >= 1) { finalCenters = trimC; finalSlots = trimS; }
+      }
 
+      if (finalSlots.length >= 3) {
         let mainIdx = 0, bestH = -1;
         for (let i = 0; i < finalSlots.length; i++) {
           const v = sampleLin1D(xSmooth, finalCenters[i]);
@@ -4430,7 +4630,7 @@
             for (let j = 0; j < finalSlots.length; j++) {
               if (!keepMask[j]) continue;
               const dm = Math.abs(finalSlots[i] - finalSlots[j]);
-              if (dm <= 4 || (dm <= 5 && v >= slotMaxH * 0.30)) {
+              if (dm <= 3 || (dm <= 4 && v >= slotMaxH * 0.35)) {
                 keepMask[i] = true;
                 changed = true;
                 break;
@@ -4484,20 +4684,62 @@
         : Math.max(40 * ds, (useCands[0].rBound - useCands[0].lBound + 1) * 1.4);
     }
 
-    // 8) 精确紧凑的统一框宽 uniW、统一框高 uniH 与一致的垂直对齐高度位置
+    // 8) v5.4：在各泳道真实波谷内按水平灰度分布曲线精确测量每条带的完整边界与各自正中央 (bandCx, bandCy)，
+    //    找到同一排中最宽、最高的条带画刚好完整包住它的矩形框，并以该最大框为统一标准居中框住所有条带
     const rawWidths = [];
     const rawHeights = [];
+    const laneCxs = [];
     const laneCys = [];
-    const laneTops = [];
-    const laneBots = [];
+    const laneVNets = [];
+    const laneHNets = [];
 
-    for (let i = 0; i < finalCenters.length; i++) {
+    const nL = finalCenters.length;
+    const valL = new Int32Array(nL);
+    const valR = new Int32Array(nL);
+    for (let i = 0; i < nL; i++) {
       const gx = finalCenters[i];
-      const lLim = Math.max(0, Math.round(gx - 0.50 * bestPitch));
-      const rLim = Math.min(rw - 1, Math.round(gx + 0.50 * bestPitch));
+      if (i > 0 && (finalSlots[i] - finalSlots[i - 1]) === 1) {
+        const a = Math.max(0, Math.round(finalCenters[i - 1] + 0.22 * bestPitch));
+        const b = Math.min(rw - 1, Math.round(gx - 0.22 * bestPitch));
+        let vi = Math.floor((a + b) / 2), vm = xSmooth[vi];
+        for (let x = a; x <= b; x++) if (xSmooth[x] < vm) { vm = xSmooth[x]; vi = x; }
+        valL[i] = vi;
+      } else {
+        const a = Math.max(0, Math.round(gx - 0.65 * bestPitch));
+        const b = Math.max(a, Math.round(gx - 0.25 * bestPitch));
+        let vi = a, vm = xSmooth[a];
+        for (let x = b; x >= a; x--) {
+          if (xSmooth[x] < vm) { vm = xSmooth[x]; vi = x; }
+          if (xSmooth[x] <= maxProf * 0.02) { vi = x; break; }
+        }
+        valL[i] = vi;
+      }
+      if (i < nL - 1 && (finalSlots[i + 1] - finalSlots[i]) === 1) {
+        const a = Math.max(0, Math.round(gx + 0.22 * bestPitch));
+        const b = Math.min(rw - 1, Math.round(finalCenters[i + 1] - 0.22 * bestPitch));
+        let vi = Math.floor((a + b) / 2), vm = xSmooth[vi];
+        for (let x = a; x <= b; x++) if (xSmooth[x] < vm) { vm = xSmooth[x]; vi = x; }
+        valR[i] = vi;
+      } else {
+        const a = Math.min(rw - 1, Math.round(gx + 0.25 * bestPitch));
+        const b = Math.min(rw - 1, Math.round(gx + 0.65 * bestPitch));
+        let vi = b, vm = xSmooth[b];
+        for (let x = a; x <= b; x++) {
+          if (xSmooth[x] < vm) { vm = xSmooth[x]; vi = x; }
+          if (xSmooth[x] <= maxProf * 0.02) { vi = x; break; }
+        }
+        valR[i] = vi;
+      }
+    }
+
+    for (let i = 0; i < nL; i++) {
+      const gx = finalCenters[i];
+      const lLim = Math.min(valL[i], Math.max(0, Math.round(gx - 4 * ds)));
+      const rLim = Math.max(valR[i], Math.min(rw - 1, Math.round(gx + 4 * ds)));
       const cL = Math.max(lLim, Math.round(gx - 0.28 * bestPitch));
       const cR = Math.min(rLim, Math.round(gx + 0.28 * bestPitch));
 
+      // 8.1) 垂直剖面：测得该条带刚好完整的上下边界及正中央位置 bandCy
       const rProf = new Float64Array(rh);
       for (let y = 0; y < rh; y++) {
         let s = 0;
@@ -4507,31 +4749,43 @@
       }
       const rSm = gaussianSmooth1D(rProf, Math.max(0.8, 1.0 * ds));
       let ly = yMainPeak;
-      const yS0 = Math.max(memY0, rowY0 - Math.round(2 * ds));
-      const yS1 = Math.min(memY1, rowY1 + Math.round(2 * ds));
+      const yS0 = Math.max(memY0, rowY0 - Math.round(3 * ds));
+      const yS1 = Math.min(memY1, rowY1 + Math.round(3 * ds));
       for (let y = yS0; y <= yS1; y++) if (rSm[y] > rSm[ly]) ly = y;
 
       const rPeak = rSm[ly];
       let rBase = Math.min(
-        rSm[Math.max(memY0, rowY0 - Math.round(3 * ds))],
-        rSm[Math.min(memY1, rowY1 + Math.round(3 * ds))]
+        rSm[Math.max(memY0, rowY0 - Math.round(4 * ds))],
+        rSm[Math.min(memY1, rowY1 + Math.round(4 * ds))]
       );
       rBase = Math.min(rBase, percentileFromArray(rSm, 0.15));
 
-      const rThr = rBase + (rPeak - rBase) * 0.22;
+      const rThr = rBase + (rPeak - rBase) * 0.14;
       const [yb0, yb1] = tracePeakBounds(
-        rSm, ly, rThr, Math.max(memY0, rowY0 - Math.round(5 * ds)), Math.min(memY1, rowY1 + Math.round(5 * ds)), 0.85, 0.02
+        rSm, ly, rThr, Math.max(memY0, rowY0 - Math.round(7 * ds)), Math.min(memY1, rowY1 + Math.round(7 * ds)), 0.84, 0.02
       );
       const rHalf = rBase + (rPeak - rBase) * 0.50;
       let fh0 = ly, fh1 = ly;
       while (fh0 > memY0 && rSm[fh0] > rHalf) fh0--;
       while (fh1 < memY1 && rSm[fh1] > rHalf) fh1++;
       const fwhmY = Math.max(3.0, fh1 - fh0 + 1);
-      const maxHalfY = Math.min(Math.ceil(fwhmY * 0.88), Math.ceil(mainRowH * 0.68));
+      const maxHalfY = Math.min(Math.ceil(fwhmY * 1.05), Math.ceil(mainRowH * 0.78));
       const yTop = Math.max(yb0, ly - maxHalfY);
       const yBot = Math.min(yb1, ly + maxHalfY);
       const bH = Math.max(4, yBot - yTop + 1);
 
+      // 核心加权垂直中心，让每条最黑的核心带稳稳处于各自矩形框的正中央
+      const yCoreThr = rBase + (rPeak - rBase) * 0.35;
+      let sumYW = 0, sumYPos = 0;
+      for (let y = yTop; y <= yBot; y++) {
+        const wt = Math.max(0, rSm[y] - yCoreThr);
+        sumYW += wt;
+        sumYPos += wt * y;
+      }
+      const coreCy = sumYW > 0 ? (sumYPos / sumYW) : (0.5 * (yTop + yBot));
+      const bandCy = winY0 + 0.5 * (0.5 * (yTop + yBot) + coreCy);
+
+      // 8.2) 水平剖面：在真实波谷区间 [lLim .. rLim] 内测得该条带刚好完整的左右边界与正中央 bandCx
       const sliceW = Math.max(1, rLim - lLim + 1);
       const cProf = new Float64Array(sliceW);
       for (let c = 0; c < sliceW; c++) {
@@ -4547,64 +4801,73 @@
       for (let c = 0; c < sliceW; c++) {
         const linB = bL + (bR - bL) * (sliceW > 1 ? c / (sliceW - 1) : 0.0);
         cNet[c] = Math.max(0, cSm[c] - linB);
-        if (c >= Math.floor(sliceW / 4) && c <= Math.floor((3 * sliceW) / 4) && cNet[c] > cPk) {
+        if (c >= Math.floor(sliceW / 5) && c <= Math.floor((4 * sliceW) / 5) && cNet[c] > cPk) {
           cPk = cNet[c];
           lx = c;
         }
       }
-      const [xb0, xb1] = tracePeakBounds(cNet, lx, cPk * 0.16, 0, sliceW - 1, 0.55, 0.04);
+      const [xb0, xb1] = tracePeakBounds(cNet, lx, cPk * 0.10, 0, sliceW - 1, 0.55, 0.035);
       const bW = Math.max(4, xb1 - xb0 + 1);
+      const bandCx = spanX0 + lLim + 0.5 * (xb0 + xb1);
 
       rawWidths.push(bW);
       rawHeights.push(bH);
-      laneTops.push(winY0 + yTop);
-      laneBots.push(winY0 + yBot);
-      laneCys.push(winY0 + 0.5 * (yTop + yBot));
+      laneCxs.push(bandCx);
+      laneCys.push(bandCy);
+      laneVNets.push(Math.max(0, rPeak - rBase));
+      laneHNets.push(Math.max(0, cPk));
     }
 
-    // 统一宽度：以最大有效条带宽度为准并加紧凑留白，严格保证相邻框间隔均匀清晰不碰撞
+    // 二次 2D 条带真实性复核（未手动指定预期泳道数时）：过滤无明显垂直净峰高或无水平波谷凸起的假条带
+    if (!(expectedLanes && expectedLanes > 0) && laneCxs.length > 1) {
+      const maxVNet = Math.max(...laneVNets);
+      const maxHNet = Math.max(...laneHNets);
+      const absVFloor = Math.max(5.5 * plateMad, blot.bitDepth === 16 ? 30.0 : 3.5);
+      const keepIdx = [];
+      for (let i = 0; i < laneCxs.length; i++) {
+        const vOk = laneVNets[i] >= Math.max(maxVNet * 0.20, absVFloor);
+        const hOk = laneHNets[i] >= Math.max(maxHNet * 0.16, absVFloor * 0.6);
+        if (vOk && hOk) keepIdx.push(i);
+      }
+      if (keepIdx.length > 0 && keepIdx.length < laneCxs.length) {
+        const fW = [], fH = [], fCx = [], fCy = [];
+        for (const k of keepIdx) {
+          fW.push(rawWidths[k]); fH.push(rawHeights[k]); fCx.push(laneCxs[k]); fCy.push(laneCys[k]);
+        }
+        rawWidths.length = 0; rawWidths.push(...fW);
+        rawHeights.length = 0; rawHeights.push(...fH);
+        laneCxs.length = 0; laneCxs.push(...fCx);
+        laneCys.length = 0; laneCys.push(...fCy);
+      }
+    }
+
+    // 统一最大框尺寸：以同一排中最宽、最高的有效条带为准，画一个刚好完整包住它的矩形框并应用于全部条带
     const medW2 = percentileFromArray(rawWidths, 0.50);
-    const validWs = rawWidths.filter(ww => ww <= Math.max(medW2 * 1.25, medW2 + 6 * ds));
+    const validWs = rawWidths.filter(ww => ww <= Math.max(medW2 * 1.45, medW2 + 10 * ds));
     const maxW = validWs.length ? Math.max(...validWs) : Math.max(...rawWidths);
-    const padX = Math.max(1, Math.min(Math.round(3 * ds), Math.round(maxW * 0.04)));
+    const padX = Math.max(2, Math.min(Math.round(4 * ds), Math.round(maxW * 0.05)));
     let uniW = Math.round(maxW) + padX * 2;
-    if (finalCenters.length > 1) {
-      const maxSafeW = Math.max(8, Math.floor(bestPitch * 0.87));
-      const minGapPx = Math.max(3, Math.round(bestPitch * 0.13));
-      uniW = Math.min(uniW, Math.min(maxSafeW, Math.floor(bestPitch) - minGapPx));
+    if (laneCxs.length > 1) {
+      let minRealAdj = 9999;
+      for (let i = 1; i < laneCxs.length; i++) minRealAdj = Math.min(minRealAdj, laneCxs[i] - laneCxs[i - 1]);
+      // 仅在物理上会发生重叠时微缩 1px 防止相邻框相撞，不人为强求等距而裁切宽条带
+      uniW = Math.min(uniW, Math.max(8, Math.floor(minRealAdj) - 1));
     }
     uniW = Math.max(6, uniW);
 
-    // 统一高度与水平齐平对齐：确保所有框高度一致且水平对齐一条线（仅极端微笑弯曲才自适应微弯）
     const medH2 = percentileFromArray(rawHeights, 0.50);
-    const validHs = rawHeights.filter(hh => hh <= Math.max(medH2 * 1.28, medH2 + 4 * ds));
+    const validHs = rawHeights.filter(hh => hh <= Math.max(medH2 * 1.45, medH2 + 6 * ds));
     const maxH = validHs.length ? Math.max(...validHs) : Math.max(...rawHeights);
-    const padY = Math.max(1, Math.min(Math.round(3 * ds), Math.round(maxH * 0.08)));
-    let uniH = Math.max(6, Math.round(maxH) + padY * 2);
-
-    const medCy = percentileFromArray(laneCys, 0.50);
-    let maxCyDev = 0;
-    for (const cy of laneCys) maxCyDev = Math.max(maxCyDev, Math.abs(cy - medCy));
-    const flatAlignY = maxCyDev <= Math.max(5.0 * ds, uniH * 0.40);
-
-    if (flatAlignY && laneTops.length) {
-      let reqHalf = 0;
-      for (let i = 0; i < laneTops.length; i++) {
-        reqHalf = Math.max(reqHalf, Math.max(medCy - laneTops[i], laneBots[i] - medCy));
-      }
-      const coverH = Math.ceil(reqHalf * 2) + padY * 2;
-      uniH = Math.min(Math.round(uniH * 1.25), Math.max(uniH, coverH));
-    }
+    const padY = Math.max(2, Math.min(Math.round(4 * ds), Math.round(maxH * 0.10)));
+    const uniH = Math.max(6, Math.round(maxH) + padY * 2);
 
     const halfW = Math.floor(uniW / 2);
     const halfH = Math.floor(uniH / 2);
-    const uniY0 = Math.max(0, Math.min(h - uniH, Math.round(medCy) - halfH));
 
-    const bands = finalCenters.map((gx, idx) => {
-      const bx0 = Math.max(0, Math.min(w - uniW, Math.round(spanX0 + gx) - halfW));
-      const by0 = flatAlignY
-        ? uniY0
-        : Math.max(0, Math.min(h - uniH, Math.round(laneCys[idx]) - halfH));
+    // 每个框根据各自条带的真实 (bandCx, bandCy) 居中放置，确保每条带稳稳处于框的正中央
+    const bands = laneCxs.map((cx, idx) => {
+      const bx0 = Math.max(0, Math.min(w - uniW, Math.round(cx) - halfW));
+      const by0 = Math.max(0, Math.min(h - uniH, Math.round(laneCys[idx]) - halfH));
       return {
         id: 'b_' + Date.now() + '_' + idx,
         lane: idx + 1,
@@ -4625,14 +4888,19 @@
       }
     }
 
-    // 9) 自动探测裁剪膜四边绿框并判定最佳边缘背景带厚度与滚动圆盘半径
+    // 9) 自动探测裁剪膜四边绿框、确保全部条带框严格位于绿框内部，并判定最佳边缘厚度与滚动圆盘半径
     const autoInfo = detectMembraneAndAutoParams(blot, sig, bands, rawHeights, globalMad);
+    if (autoInfo.membrane && bands.length) {
+      clampBandsToMembrane(bands, autoInfo.membrane, w, h);
+    }
+    const finalUniW = bands.length ? (bands[0].x1 - bands[0].x0 + 1) : uniW;
+    const finalUniH = bands.length ? (bands[0].y1 - bands[0].y0 + 1) : uniH;
 
     return {
       roi: { x0: spanX0, y0: winY0, x1: spanX1 + 1, y1: winY1 + 1 },
       darkOnBright,
       bands,
-      uniSize: { w: uniW, h: uniH },
+      uniSize: { w: finalUniW, h: finalUniH },
       pitch: Number(bestPitch.toFixed(2)),
       membrane: autoInfo.membrane,
       bgDiag: autoInfo.bgDiag,
@@ -4903,7 +5171,7 @@
       hoverMemEdge: null, // 'top' | 'bot' | 'left' | 'right' | null
       view: { scale: 1, tx: 0, ty: 0 },
       display: { invert: true, showRim: true, showMem: true, showSat: true, lowPct: 5, highPos: 20, gamma: 1.0 },
-      params: { bgMethod: 'local_rim', autoBgMethod: true, expectedLanes: '', rimThickness: 5, diskRadius: 18, polarityMode: 'auto', relRefIndex: 0, autoDeskew: true, rotateDeg: 0 },
+      params: { bgMethod: 'rolling_disk', autoBgMethod: false, expectedLanes: '', rimThickness: 5, diskRadius: 18, polarityMode: 'auto', relRefIndex: 0, autoDeskew: true, rotateDeg: 0 },
       lastRoi: null,
     };
   }
@@ -4930,6 +5198,9 @@
     normCtrlCount: 1,
     normPasteSide: 'target', // 'target' (左) | 'control' (右)
     interaction: null,
+    copiedBand: null, // { w, h, x0, y0, lastX0, lastY0, pasteCount }
+    bandClipboardPriority: false,
+    lastMouseImg: null, // { x, y, inCanvas }
   };
 
   function getEditingMultiGel() {
@@ -5547,13 +5818,13 @@
       chipDisk.style.display = 'none';
     }
     if (slot.bgDiag) {
-      const recName = slot.bgDiag.recommendedMethod === 'rolling_disk' ? '滚动圆盘法' : '局部边缘法';
       chipBg.style.display = 'inline-block';
-      chipBg.textContent = `推荐: ${slot.bgDiag.recommendedMethod === 'rolling_disk' ? 'Disk' : 'Rim'}`;
+      chipBg.textContent = '默认: Disk';
+      chipBg.title = '点击恢复默认滚动圆盘法 (Rolling Disk) 与自动半径';
       diagBar.classList.add('show');
       const tagsHtml = slot.bgDiag.tags.map(t => `<span class="diag-tag ${t.cls}">${escapeHtml(t.text)}</span>`).join('');
-      const isMatch = slot.params.bgMethod === slot.bgDiag.recommendedMethod;
-      $('bgDiagText').innerHTML = `<strong>${isMatch ? '已自动选用' : '建议切换'}：${recName}</strong>${tagsHtml}`;
+      const curLabel = slot.params.bgMethod === 'rolling_disk' ? '当前默认：滚动圆盘法' : '当前手动：局部边缘法';
+      $('bgDiagText').innerHTML = `<strong>${curLabel}</strong>${tagsHtml}`;
     } else {
       chipBg.style.display = 'none';
       diagBar.classList.remove('show');
@@ -5816,9 +6087,9 @@
       bandHReal: res.bandHReal,
       uniSize: res.uniSize,
     };
-    // 自动套用系统诊断推荐的背景扣除算法与最佳边缘厚度 / 滚动圆盘半径
-    if (slot.params.autoBgMethod !== false && res.bgDiag && res.bgDiag.recommendedMethod) {
-      slot.params.bgMethod = res.bgDiag.recommendedMethod;
+    // 默认统一使用滚动圆盘法 (Rolling Disk)，并自动套用最佳边缘厚度与滚动圆盘半径（支持用户随时手动切换局部边缘法）
+    if (!slot.params.bgMethod) {
+      slot.params.bgMethod = 'rolling_disk';
     }
     slot.params.rimThickness = res.autoRim;
     slot.params.diskRadius = res.autoDiskRadius;
@@ -5886,7 +6157,8 @@
       slot.selectedBandIdx = -1;
       slot.lastRoi = null;
       slot.bgDiag = null;
-      slot.params.autoBgMethod = true;
+      slot.params.bgMethod = 'rolling_disk';
+      slot.params.autoBgMethod = false;
 
       // 1) 自动检测裁剪条带是否倾斜，若开启自动拉平则先无损双线性拉平
       const skewDeg = estimateBlotSkewAngle(blot, slot.params.polarityMode);
@@ -6061,6 +6333,7 @@
         origBotY: slot.membrane.botY,
         origLeftX: slot.membrane.leftX ?? 0,
         origRightX: slot.membrane.rightX ?? (slot.blot.width - 1),
+        origBands: slot.bands.map(b => ({ ...b })),
       };
       canvas.style.cursor = (memHit === 'top' || memHit === 'bot') ? 'ns-resize' : 'ew-resize';
       renderMainCanvas();
@@ -6080,9 +6353,10 @@
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
-    // 更新 HUD 坐标与原始像素值
+    // 更新 HUD 坐标与原始像素值，并记录鼠标在图像内的实时坐标供 Ctrl+V 粘贴框定位
     if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
       const pt = screenToImage(slot, sx, sy);
+      state.lastMouseImg = { x: pt.x, y: pt.y, inCanvas: true };
       const ix = Math.floor(pt.x), iy = Math.floor(pt.y);
       if (ix >= 0 && ix < slot.blot.width && iy >= 0 && iy < slot.blot.height) {
         const rawV = slot.blot.data[iy * slot.blot.width + ix];
@@ -6132,6 +6406,10 @@
       mem.height = mem.botY - mem.topY + 1;
       mem.hasCroppedMembrane = true;
       mem.manualAdjusted = true;
+      // 绿框拖动时实时联动调整条带框，确保蓝框 100% 严格停留在四边绿色虚线框内部，绝不越界
+      if (slot.bands.length) {
+        clampBandsToMembrane(slot.bands, mem, slot.blot.width, slot.blot.height, it.origBands);
+      }
       renderMainCanvas();
     } else if (it.type === 'draw_roi' || it.type === 'draw_band') {
       const pt = screenToImage(slot, sx, sy);
@@ -6172,9 +6450,18 @@
     canvas.style.cursor = state.toolMode === 'select' ? 'default' : 'crosshair';
 
     if (it.type === 'move_band' || it.type === 'resize_band') {
+      const movedBand = slot.bands[it.idx];
+      renumberBands(slot);
+      if (movedBand) slot.selectedBandIdx = slot.bands.indexOf(movedBand);
       recalcQuant(slot);
     } else if (it.type === 'drag_mem_top' || it.type === 'drag_mem_bot' || it.type === 'drag_mem_left' || it.type === 'drag_mem_right') {
       if (slot.blot && slot.membrane && slot.bands.length) {
+        const bandsAdjusted = clampBandsToMembrane(slot.bands, slot.membrane, slot.blot.width, slot.blot.height, it.origBands);
+        if (bandsAdjusted) {
+          const selBand = slot.selectedBandIdx >= 0 ? slot.bands[slot.selectedBandIdx] : null;
+          renumberBands(slot);
+          if (selBand) slot.selectedBandIdx = slot.bands.indexOf(selBand);
+        }
         const { sig } = buildSignalArray(slot.blot, slot.params.polarityMode);
         const bH = slot.autoStats ? slot.autoStats.bandHReal : 16;
         slot.bgDiag = diagnoseAndRecommendBgMethod(slot.blot, sig, slot.bands, slot.membrane, bH);
@@ -6185,9 +6472,11 @@
         }
         // 根据新绿框尺寸自动微调当前活动算法参数（避免超出膜范围）
         slot.params.diskRadius = upd.autoDiskRadius;
+        slot.params.rimThickness = upd.autoRim;
       }
       recalcQuant(slot);
-      showToast(`已调整四边绿框：${slot.membrane.width}×${slot.membrane.height}px（自动圆盘半径 r=${slot.params.diskRadius}px）`);
+      const bSz = slot.bands.length ? ` · 条带框 ${slot.bands[0].x1 - slot.bands[0].x0 + 1}×${slot.bands[0].y1 - slot.bands[0].y0 + 1}px` : '';
+      showToast(`已调整四边绿框：${slot.membrane.width}×${slot.membrane.height}px${bSz}（自动圆盘半径 r=${slot.params.diskRadius}px）`);
     } else if (it.type === 'draw_roi') {
       const rx0 = Math.round(Math.min(it.startImgX, it.curImgX));
       const ry0 = Math.round(Math.min(it.startImgY, it.curImgY));
@@ -6237,10 +6526,112 @@
     renderMainCanvas();
   }, { passive: false });
 
+  canvas.addEventListener('mouseleave', () => {
+    if (state.lastMouseImg) state.lastMouseImg.inCanvas = false;
+  });
+  window.addEventListener('blur', () => {
+    // 离开浏览器窗口（例如去资源管理器复制新图片文件）后，回到页面 Ctrl+V 恢复优先粘贴文件
+    state.bandClipboardPriority = false;
+  });
+
+  function copySelectedBand(slot) {
+    if (!slot || !slot.blot || slot.selectedBandIdx < 0) return false;
+    const b = slot.bands[slot.selectedBandIdx];
+    if (!b) return false;
+    state.copiedBand = {
+      w: b.x1 - b.x0,
+      h: b.y1 - b.y0,
+      x0: b.x0,
+      y0: b.y0,
+      lastX0: b.x0,
+      lastY0: b.y0,
+      pasteCount: 0,
+    };
+    state.bandClipboardPriority = true;
+    showToast(`已复制泳道框 L${b.lane}（${state.copiedBand.w + 1}×${state.copiedBand.h + 1} px），将鼠标移至目标条带按 Ctrl+V 粘贴`);
+    return true;
+  }
+
+  function pasteCopiedBand(slot) {
+    if (!slot || !slot.blot || !state.copiedBand) return false;
+    const cb = state.copiedBand;
+    const bw = Math.max(4, Math.min(slot.blot.width - 1, cb.w));
+    const bh = Math.max(4, Math.min(slot.blot.height - 1, cb.h));
+
+    // 计算粘贴新框位置：优先放在当前鼠标所在图像坐标中心；否则按泳道步距顺次向右偏移
+    let nx0, ny0;
+    const m = state.lastMouseImg;
+    const mouseMovedAway = m && m.inCanvas &&
+      (Math.hypot(m.x - (cb.lastX0 + bw / 2), m.y - (cb.lastY0 + bh / 2)) > Math.max(8, bw * 0.35));
+
+    if (mouseMovedAway && m.x >= 0 && m.x < slot.blot.width && m.y >= 0 && m.y < slot.blot.height) {
+      nx0 = Math.round(m.x - bw / 2);
+      ny0 = Math.round(m.y - bh / 2);
+    } else {
+      let stepX = bw + Math.max(6, Math.round(bw * 0.16));
+      if (slot.bands.length >= 2) {
+        const diffs = [];
+        for (let i = 1; i < slot.bands.length; i++) {
+          const d = ((slot.bands[i].x0 + slot.bands[i].x1) - (slot.bands[i - 1].x0 + slot.bands[i - 1].x1)) / 2;
+          if (d >= bw * 0.8 && d <= bw * 2.2) diffs.push(d);
+        }
+        if (diffs.length) stepX = Math.round(percentileFromArray(diffs, 0.5));
+      }
+      nx0 = cb.lastX0 + stepX;
+      ny0 = cb.lastY0;
+      if (nx0 + bw >= slot.blot.width) {
+        nx0 = Math.max(0, cb.x0 - stepX * (cb.pasteCount + 1));
+      }
+    }
+
+    nx0 = Math.max(0, Math.min(slot.blot.width - 1 - bw, nx0));
+    ny0 = Math.max(0, Math.min(slot.blot.height - 1 - bh, ny0));
+
+    const newBand = {
+      id: 'b_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      lane: 0,
+      label: '',
+      x0: nx0,
+      y0: ny0,
+      x1: nx0 + bw,
+      y1: ny0 + bh,
+    };
+    slot.bands.push(newBand);
+    renumberBands(slot);
+    slot.selectedBandIdx = slot.bands.indexOf(newBand);
+    cb.lastX0 = nx0;
+    cb.lastY0 = ny0;
+    cb.pasteCount++;
+    recalcQuant(slot);
+    showToast(`已粘贴新框并自动重编号为 L${newBand.lane}（共 ${slot.bands.length} 泳道，可拖拽或方向键微调）`);
+    return true;
+  }
+
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (!isSingleEditorVisible()) return;
     const slot = currentSlot();
-    if (!slot.blot || slot.selectedBandIdx < 0 || !isSingleEditorVisible()) return;
+    if (!slot.blot) return;
+
+    const keyLow = (e.key || '').toLowerCase();
+    // 选中框 Ctrl+C 复制 / Ctrl+V 粘贴（不干扰页面文字选区复制）
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && keyLow === 'c') {
+      const selTxt = window.getSelection ? window.getSelection().toString() : '';
+      if (!selTxt && slot.selectedBandIdx >= 0 && slot.bands[slot.selectedBandIdx]) {
+        e.preventDefault();
+        copySelectedBand(slot);
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && keyLow === 'v') {
+      if (state.copiedBand && state.bandClipboardPriority) {
+        e.preventDefault();
+        pasteCopiedBand(slot);
+      }
+      return;
+    }
+
+    if (slot.selectedBandIdx < 0) return;
     const b = slot.bands[slot.selectedBandIdx];
     if (!b) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -6254,10 +6645,14 @@
       const step = e.shiftKey ? 5 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : (e.key === 'ArrowRight' ? step : 0);
       const dy = e.key === 'ArrowUp' ? -step : (e.key === 'ArrowDown' ? step : 0);
-      b.x0 = Math.max(0, Math.min(slot.blot.width - 2, b.x0 + dx));
-      b.x1 = Math.max(b.x0 + 2, Math.min(slot.blot.width - 1, b.x1 + dx));
-      b.y0 = Math.max(0, Math.min(slot.blot.height - 2, b.y0 + dy));
-      b.y1 = Math.max(b.y0 + 2, Math.min(slot.blot.height - 1, b.y1 + dy));
+      const bw = b.x1 - b.x0;
+      const bh = b.y1 - b.y0;
+      b.x0 = Math.max(0, Math.min(slot.blot.width - 1 - bw, b.x0 + dx));
+      b.x1 = b.x0 + bw;
+      b.y0 = Math.max(0, Math.min(slot.blot.height - 1 - bh, b.y0 + dy));
+      b.y1 = b.y0 + bh;
+      renumberBands(slot);
+      slot.selectedBandIdx = slot.bands.indexOf(b);
       recalcQuant(slot);
     }
   });
@@ -6510,7 +6905,7 @@
           customName: false,
           bitDepth: blot.bitDepth,
           skewDeg: rot,
-          bgLabel: `Rim ${gelSlot.params.rimThickness}px`,
+          bgLabel: `Disk r=${gelSlot.params.diskRadius}`,
           laneCount: 0,
           values: [],
           labels: [],
@@ -7577,7 +7972,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.6 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -7867,7 +8262,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.6 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -8001,7 +8396,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - 40, H - 14);
+    g.fillText('WB 灰度值自动分析仪 v5.6 · Author: XJTU-PZH', W - 40, H - 14);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -8205,8 +8600,15 @@
     }
   });
 
-  // 全局 Ctrl+V 粘贴本地文件或剪贴板截图支持（内参归一化页按左/右激活区分别导入 Target / Control）
+  // 全局 Ctrl+V 粘贴本地文件或剪贴板截图支持（若刚在单图画布复制了框或剪贴板无文件，则优先粘贴泳道框）
   window.addEventListener('paste', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    // 若用户刚刚在画布里按过 Ctrl+C 复制框，则本次 Ctrl+V 已在 keydown 中处理为粘贴框，不再触发文件导入
+    if (isSingleEditorVisible() && state.copiedBand && state.bandClipboardPriority) {
+      e.preventDefault();
+      return;
+    }
+
     const cd = e.clipboardData;
     if (!cd) return;
 
@@ -8224,8 +8626,14 @@
       for (const f of cd.files) files.push(f);
     }
 
-    // 若剪贴板无文件（例如在输入框粘贴样本名文本），不拦截默认粘贴
-    if (!files.length) return;
+    // 若剪贴板无文件：若在单图编辑区且曾复制过框，则执行粘贴框；否则不拦截默认粘贴
+    if (!files.length) {
+      if (isSingleEditorVisible() && state.copiedBand && currentSlot().blot) {
+        e.preventDefault();
+        pasteCopiedBand(currentSlot());
+      }
+      return;
+    }
 
     e.preventDefault();
     const pad2 = n => String(n).padStart(2, '0');
@@ -8460,6 +8868,7 @@
       s.membrane.height = s.membrane.botY - s.membrane.topY + 1;
       s.membrane.manualAdjusted = false;
       if (s.bands.length) {
+        clampBandsToMembrane(s.bands, s.membrane, s.blot.width, s.blot.height);
         const { sig } = buildSignalArray(s.blot, s.params.polarityMode);
         const bH = s.autoStats ? s.autoStats.bandHReal : 16;
         s.bgDiag = diagnoseAndRecommendBgMethod(s.blot, sig, s.bands, s.membrane, bH);
@@ -8489,16 +8898,13 @@
   });
   $('chipAutoBg').addEventListener('click', () => {
     const s = currentSlot();
-    if (!s.bgDiag) return;
-    s.params.autoBgMethod = true;
-    s.params.bgMethod = s.bgDiag.recommendedMethod;
+    s.params.autoBgMethod = false;
+    s.params.bgMethod = 'rolling_disk';
     if (s.autoStats) {
-      s.params.rimThickness = s.autoStats.autoRim;
       s.params.diskRadius = s.autoStats.autoDiskRadius;
     }
     recalcQuant(s);
-    const label = s.params.bgMethod === 'rolling_disk' ? '滚动圆盘法 (Rolling Disk)' : '局部边缘法 (Local Rim)';
-    showToast(`已切换为智能推荐算法：${label}`);
+    showToast(`已恢复默认算法：滚动圆盘法 (Rolling Disk, r=${s.params.diskRadius}px)`);
   });
   $('chipAutoRim').addEventListener('click', () => {
     const s = currentSlot();
