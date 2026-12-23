@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WB 灰度值自动分析仪 v5.2 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
+<title>WB 灰度值自动分析仪 v5.3 — Bio-Rad SCN / MSCN / 16-bit TIFF 无损定量</title>
 <style>
   :root {
     --bg: #f1f5f9;
@@ -1368,7 +1368,7 @@
       </svg>
     </div>
     <div style="display:flex; align-items:center; flex-wrap:nowrap; white-space:nowrap;">
-      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.2</span></span>
+      <span>WB 灰度值自动分析仪 <span style="font-size:11.5px; color:#38bdf8; font-family:var(--font-mono); font-weight:700;">v5.3</span></span>
       <span class="brand-sub">16-bit .scn / .mscn / .tif 本地无损定量</span>
       <a class="author-badge" href="https://github.com/pengzihexjtu" target="_blank" rel="noopener noreferrer" title="访问作者 XJTU-PZH 的 GitHub 主页">Author · XJTU-PZH ↗</a>
     </div>
@@ -1924,7 +1924,7 @@
   <div class="footer-group">
     <span class="footer-inst">Precision Quantification · Xi'an Jiaotong University</span>
     <span class="footer-sep footer-inst-sep">|</span>
-    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.2 · Open Source</a>
+    <a class="footer-repo-link" href="https://github.com/pengzihexjtu/wb-analyzer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 项目源码">v5.3 · Open Source</a>
   </div>
 </footer>
 
@@ -2051,6 +2051,9 @@
             </tr>
           </tbody>
         </table>
+        <div class="manual-callout">
+          <strong>水平灰度曲线等距精准自动框选（v5.3 新增）：</strong>程序会自动提取扣除膜底色后的整膜宽<strong>水平灰度分布曲线 (Lane Profile)</strong>，通过峰谷梳齿晶格拟合自动测定电泳梳子的真实泳道节距与准确泳道数（同时支持连续泳道与中间留空 Marker 泳道），确保<strong>所有框之间的间距一致、框宽/框高与垂直高度齐平一致</strong>，并以 <code>FWHM</code> 联合轮廓精准贴合条带边缘，不切主信号也不含多余杂带。
+        </div>
         <div class="manual-callout">
           <strong>智能背景扣除算法自动选择与参数自适应（v3.0 新增）：</strong>导入图像后，程序自动在四边绿框内诊断 3 项物理指标并自动切换最佳算法：
           <br>• <strong>自动选择「滚动圆盘法 (Rolling Disk)」</strong>：当检测到<strong>整张大膜/宽幅膜</strong>、<strong>背景存在明显光照不均/阴影渐变花斑</strong>，或<strong>条带上下紧贴明显杂带</strong>时自动选用，并将圆盘活动范围严格限制在四边绿框内；半径自动综合条带高度与膜短边 <code>min(膜宽, 膜高)</code> 精准确定。
@@ -3800,7 +3803,45 @@
   }
 
   /**
-   * V2 自动条带检测：主带波谷隔离杂带 + 相邻波谷泳道分割 + 统一框尺寸与质心对齐 + 自动膜边界与参数判定
+   * 1D 形态学开运算（用于去除水平灰度分布曲线的超宽低频暗角底纹，不损伤任何真实条带峰）
+   */
+  function morphOpen1D(arr, radius) {
+    const n = arr.length;
+    const er = new Float64Array(n);
+    const op = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - radius);
+      const b = Math.min(n - 1, i + radius);
+      let mn = arr[a];
+      for (let k = a + 1; k <= b; k++) if (arr[k] < mn) mn = arr[k];
+      er[i] = mn;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - radius);
+      const b = Math.min(n - 1, i + radius);
+      let mx = er[a];
+      for (let k = a + 1; k <= b; k++) if (er[k] > mx) mx = er[k];
+      op[i] = mx;
+    }
+    return op;
+  }
+
+  function sampleLin1D(arr, x) {
+    const n = arr.length;
+    if (!n) return 0;
+    if (x <= 0) return arr[0];
+    if (x >= n - 1) return arr[n - 1];
+    const i = Math.floor(x);
+    const f = x - i;
+    return arr[i] * (1.0 - f) + arr[i + 1] * f;
+  }
+
+  /**
+   * V5.3 自动条带检测引擎：
+   * 1) 全膜宽纯净单排主带提取（按列扣物理膜内纯底色 colMemBg，免疫黑膜/暗角/上下多排杂带）；
+   * 2) 基于水平灰度分布曲线 (Lane Profile) 的「峰谷梳齿晶格拟合 (Peak-minus-Valley Comb Lattice)」，
+   *    自动精准测定泳道周期节距 P 与全部真实泳道数量（完美识别平顶/双肩/弱条带及中间 Marker 空泳道）；
+   * 3) 等距泳道中心对齐 + FWHM 联合精准紧凑框宽/框高 + 水平齐平统一高度位置。
    */
   function detectBandsAuto(blot, options = {}) {
     const {
@@ -3811,19 +3852,20 @@
     const { sig, darkOnBright } = buildSignalArray(blot, polarityMode);
     const w = blot.width;
     const h = blot.height;
+    const ds = Math.max(1.0, Math.round(Math.max(w, h) / 1300.0));
 
-    let x0, y0, x1, y1;
-    let estBandH = 18;
+    let seedX0, seedY0, seedX1, seedY1;
+    let seedBandH = Math.round(14 * ds);
     let globalMad = 5;
 
     if (roi) {
-      x0 = Math.max(0, Math.min(w - 2, Math.round(roi.x0)));
-      y0 = Math.max(0, Math.min(h - 2, Math.round(roi.y0)));
-      x1 = Math.max(x0 + 2, Math.min(w, Math.round(roi.x1)));
-      y1 = Math.max(y0 + 2, Math.min(h, Math.round(roi.y1)));
-      estBandH = Math.max(8, Math.min(48, (y1 - y0) * 0.45));
+      seedX0 = Math.max(0, Math.min(w - 2, Math.round(roi.x0)));
+      seedY0 = Math.max(0, Math.min(h - 2, Math.round(roi.y0)));
+      seedX1 = Math.max(seedX0 + 2, Math.min(w - 1, Math.round(roi.x1)));
+      seedY1 = Math.max(seedY0 + 2, Math.min(h - 1, Math.round(roi.y1)));
+      seedBandH = Math.max(Math.round(8 * ds), Math.min(Math.round(48 * ds), Math.round((seedY1 - seedY0) * 0.50)));
     } else {
-      // 1) 降采样 + 积分图高通滤波抑制四角暗角与膜底色
+      // 1) 降采样 + 积分图高通滤波锁定最强主带种子行
       const scale = Math.max(1, Math.floor(Math.max(w, h) / 700));
       const dw = Math.max(16, Math.floor(w / scale));
       const dh = Math.max(16, Math.floor(h / scale));
@@ -3836,7 +3878,7 @@
         }
       }
 
-      const blurR = Math.max(12, Math.round(Math.min(dw, dh) * 0.07));
+      const blurR = Math.max(10, Math.round(Math.min(dw, dh) * 0.055));
       const bgEst = boxBlur2D(small, dw, dh, blurR);
       const mx = dh > 120 ? Math.floor(dw * 0.04) : 0;
       const my = dh > 120 ? Math.floor(dh * 0.04) : 0;
@@ -3861,7 +3903,6 @@
       const absDev = sampleVals.map(v => Math.abs(v - med));
       const mad = percentileFromArray(absDev, 0.5) + 1e-6;
       globalMad = mad;
-      // 提高锚定阈值至 30% maxDiff，彻底避免弱杂带混入主连通域
       const thresh = Math.max(med + 10.0 * 1.4826 * mad, maxDiff * 0.30);
 
       const rawMask = new Uint8Array(dw * dh);
@@ -3927,7 +3968,6 @@
         throw new Error('未能自动检测到明显条带，请点击「框选区域重检」手动圈出条带所在行。');
       }
 
-      // 严格垂直行容差：只聚合处于同一主条带水平线上的强带，排除上下杂带和远端膜角暗斑
       comps.sort((a, b) => b.energy - a.energy);
       const anchor = comps[0];
       const rowTol = Math.max(anchor.ch * 1.25, dh * 0.025);
@@ -3945,223 +3985,626 @@
         if (c.maxY > maxY) maxY = c.maxY;
       }
 
-      estBandH = Math.max(8, (maxY - minY + 1) * scale);
-      const padRoiY = Math.max(16, Math.round(estBandH * 0.9));
-      const padRoiX = Math.max(20, Math.round(estBandH * 1.1));
-
-      x0 = Math.max(0, minX * scale - padRoiX);
-      x1 = Math.min(w, (maxX + 1) * scale + padRoiX);
-      y0 = Math.max(0, minY * scale - padRoiY);
-      y1 = Math.min(h, (maxY + 1) * scale + padRoiY);
+      seedX0 = Math.max(0, minX * scale);
+      seedX1 = Math.min(w - 1, (maxX + 1) * scale);
+      seedY0 = Math.max(0, minY * scale);
+      seedY1 = Math.min(h - 1, (maxY + 1) * scale);
+      seedBandH = Math.max(Math.round(8 * ds), seedY1 - seedY0 + 1);
     }
 
-    // 2) 在 ROI 内先用垂直单峰波谷追踪锁定主条带水平带，隔离上下非特异杂带
-    const rw = x1 - x0;
-    const rh = y1 - y0;
-    const sub = new Float64Array(rw * rh);
-    const subSampleVals = [];
-    for (let y = 0; y < rh; y++) {
-      const srcOff = (y0 + y) * w + x0;
-      const dstOff = y * rw;
-      for (let x = 0; x < rw; x++) {
-        const v = sig[srcOff + x];
-        sub[dstOff + x] = v;
-        if ((x & 1) === 0 && (y & 1) === 0) subSampleVals.push(v);
+    // 2) 探测物理膜走廊横向范围 [spanX0 .. spanX1]（全图自动模式向全膜延展，不漏较弱边泳道；手动 ROI 模式严格限定在 ROI 内）
+    const edgeS = [];
+    const mgnX = w > 120 ? Math.max(4, Math.floor(w * 0.05)) : 0;
+    const edgeYStep = Math.max(2, Math.floor(h / 120));
+    for (let y = 0; y < h; y += edgeYStep) {
+      edgeS.push(sig[y * w + Math.floor(mgnX / 2)]);
+      edgeS.push(sig[y * w + Math.max(0, w - 1 - Math.floor(mgnX / 2))]);
+    }
+    const plateFloor = edgeS.length ? percentileFromArray(edgeS, 0.50) : 0;
+    const plateMad = Math.max(2.0, (edgeS.length ? percentileFromArray(edgeS.map(v => Math.abs(v - plateFloor)), 0.50) : 1.0) * 1.4826);
+
+    const colMed = new Float64Array(w);
+    const tmpY = [];
+    const yStepSeed = Math.max(1, Math.floor((seedY1 - seedY0) / 10));
+    for (let x = 0; x < w; x++) {
+      tmpY.length = 0;
+      for (let y = seedY0; y <= seedY1; y += yStepSeed) tmpY.push(sig[y * w + x]);
+      colMed[x] = tmpY.length ? percentileFromArray(tmpY, 0.50) : 0;
+    }
+
+    const seedFloorList = [];
+    const sfX0 = Math.max(mgnX, seedX0 - Math.round(30 * ds));
+    const sfX1 = Math.min(w - mgnX - 1, seedX1 + Math.round(30 * ds));
+    const sfStep = Math.max(1, Math.round(ds));
+    for (let x = sfX0; x <= sfX1; x += sfStep) seedFloorList.push(colMed[x]);
+    const memFloorEst = seedFloorList.length ? percentileFromArray(seedFloorList, 0.15) : plateFloor;
+    const memCut = plateFloor + Math.max(4.5 * plateMad, (memFloorEst - plateFloor) * 0.30);
+    const hasClearMem = (memFloorEst - plateFloor) > Math.max(blot.bitDepth === 16 ? 25.0 : 4.0, 5.0 * plateMad);
+
+    let spanX0, spanX1, winY0, winY1;
+    if (roi) {
+      spanX0 = seedX0;
+      spanX1 = seedX1;
+      winY0 = seedY0;
+      winY1 = seedY1;
+    } else {
+      spanX0 = mgnX;
+      spanX1 = w - mgnX - 1;
+      if (hasClearMem) {
+        let curL = seedX0, dropRun = 0;
+        const dropNeed = Math.max(4, Math.round(8 * ds));
+        for (let x = seedX0; x >= mgnX; x--) {
+          if (colMed[x] < memCut) {
+            dropRun++;
+            if (dropRun >= dropNeed) { curL = x + dropRun; break; }
+          } else { dropRun = 0; curL = x; }
+        }
+        let curR = seedX1;
+        dropRun = 0;
+        for (let x = seedX1; x <= w - mgnX - 1; x++) {
+          if (colMed[x] < memCut) {
+            dropRun++;
+            if (dropRun >= dropNeed) { curR = x - dropRun; break; }
+          } else { dropRun = 0; curR = x; }
+        }
+        spanX0 = Math.max(mgnX, curL);
+        spanX1 = Math.min(w - mgnX - 1, curR);
       }
-    }
-    const bgRough = percentileFromArray(subSampleVals, 0.25);
+      spanX0 = Math.min(spanX0, Math.max(mgnX, seedX0 - Math.round(16 * ds)));
+      spanX1 = Math.max(spanX1, Math.min(w - mgnX - 1, seedX1 + Math.round(16 * ds)));
 
-    const yProf = new Float64Array(rh);
-    for (let y = 0; y < rh; y++) {
-      let rowAcc = 0;
-      const rOff = y * rw;
-      for (let x = 0; x < rw; x++) {
-        const d = Math.max(0, sub[rOff + x] - bgRough);
-        rowAcc += d * d; // 平方加权，主带压倒弱杂带
+      const padYWin = Math.max(Math.round(45 * ds), Math.min(Math.round(110 * ds), Math.round(seedBandH * 1.3)));
+      winY0 = Math.max(0, seedY0 - padYWin);
+      winY1 = Math.min(h - 1, seedY1 + padYWin);
+    }
+
+    const rw = Math.max(4, spanX1 - spanX0 + 1);
+    const rh = Math.max(4, winY1 - winY0 + 1);
+
+    // 3) 物理膜内按列纯底色 colMemBg[x] 扣除（彻底消除黑膜、左右暗角及阴影，绝不削弱紧邻条带！）
+    let memY0 = 0, memY1 = rh - 1;
+    if (hasClearMem && !roi) {
+      const rowMedSeed = new Float64Array(rh);
+      const rb = [];
+      const xSt = Math.max(1, Math.floor((seedX1 - seedX0) / 40));
+      for (let y = 0; y < rh; y++) {
+        rb.length = 0;
+        const rOff = (winY0 + y) * w;
+        for (let x = seedX0; x <= seedX1; x += xSt) rb.push(sig[rOff + x]);
+        rowMedSeed[y] = rb.length ? percentileFromArray(rb, 0.35) : 0;
       }
-      yProf[y] = Math.sqrt(rowAcc / Math.max(1, rw));
+      const seedMidRel = Math.max(0, Math.min(rh - 1, Math.floor((seedY0 + seedY1) / 2) - winY0));
+      const dNeedY = Math.max(2, Math.round(4 * ds));
+      let curT = seedMidRel, dRun = 0;
+      for (let y = seedMidRel; y >= 0; y--) {
+        if (rowMedSeed[y] < memCut) { dRun++; if (dRun >= dNeedY) { curT = y + dRun; break; } }
+        else { dRun = 0; curT = y; }
+      }
+      let curB = seedMidRel;
+      dRun = 0;
+      for (let y = seedMidRel; y < rh; y++) {
+        if (rowMedSeed[y] < memCut) { dRun++; if (dRun >= dNeedY) { curB = y - dRun; break; } }
+        else { dRun = 0; curB = y; }
+      }
+      memY0 = Math.max(0, curT);
+      memY1 = Math.min(rh - 1, curB);
+      if (memY1 - memY0 < Math.round(10 * ds)) { memY0 = 0; memY1 = rh - 1; }
     }
-    const ySmooth = gaussianSmooth1D(yProf, Math.max(1.0, estBandH * 0.08));
-    let yMainPeak = 0;
-    for (let y = 1; y < rh; y++) if (ySmooth[y] > ySmooth[yMainPeak]) yMainPeak = y;
-    const yMinBase = percentileFromArray(ySmooth, 0.10);
-    const [rowY0, rowY1] = tracePeakBounds(
-      ySmooth, yMainPeak, yMinBase + (ySmooth[yMainPeak] - yMinBase) * 0.14, 0, rh - 1, 0.65, 0.025
-    );
 
-    // 3) 仅在纯净主带水平带 [rowY0, rowY1] 内做 X 投影，平滑找泳道峰并用真实波谷分割泳道
-    const rowSliceVals = [];
-    for (let y = rowY0; y <= rowY1; y++) {
-      const rOff = y * rw;
-      for (let x = 0; x < rw; x++) rowSliceVals.push(sub[rOff + x]);
-    }
-    const bandBgLocal = percentileFromArray(rowSliceVals, 0.20);
-
-    const xProj = new Float64Array(rw);
+    let colMemBg = new Float64Array(rw);
+    const vCol = [];
+    const yColStep = Math.max(1, Math.floor((memY1 - memY0) / 56));
     for (let x = 0; x < rw; x++) {
-      let accX = 0;
-      for (let y = rowY0; y <= rowY1; y++) accX += Math.max(0, sub[y * rw + x] - bandBgLocal);
-      xProj[x] = accX;
+      vCol.length = 0;
+      const ox = spanX0 + x;
+      for (let y = memY0; y <= memY1; y += yColStep) {
+        const v = sig[(winY0 + y) * w + ox];
+        if (!hasClearMem || roi || v >= memCut) vCol.push(v);
+      }
+      colMemBg[x] = vCol.length >= 4 ? percentileFromArray(vCol, 0.10) : plateFloor;
+    }
+    colMemBg = gaussianSmooth1D(colMemBg, Math.max(2.0, 3.0 * ds));
+
+    const net2D = new Float64Array(rw * rh);
+    for (let y = 0; y < rh; y++) {
+      const rOff = (winY0 + y) * w + spanX0;
+      const dOff = y * rw;
+      const inMemY = (y >= memY0 && y <= memY1);
+      for (let x = 0; x < rw; x++) {
+        const v = sig[rOff + x];
+        if (!inMemY && hasClearMem && !roi && v < memCut) net2D[dOff + x] = 0;
+        else net2D[dOff + x] = Math.max(0, v - colMemBg[x]);
+      }
     }
 
-    const sigmaX = Math.max(4.5, Math.min(9.0, estBandH * 0.34));
-    const xSmooth = gaussianSmooth1D(xProj, sigmaX);
+    // 4) 精准锁定纯净单排主条带垂直区间 [rowY0 .. rowY1]（波谷分割 + FWHM 约束隔离上下杂带与淡灰晕）
+    const sx0Rel = Math.max(0, seedX0 - spanX0);
+    const sx1Rel = Math.min(rw - 1, seedX1 - spanX0);
+    const yProf = new Float64Array(rh);
+    for (let y = memY0; y <= memY1; y++) {
+      let acc = 0;
+      const rOff = y * rw;
+      for (let x = sx0Rel; x <= sx1Rel; x++) {
+        const d = net2D[rOff + x];
+        acc += d * d;
+      }
+      yProf[y] = Math.sqrt(acc / Math.max(1, sx1Rel - sx0Rel + 1));
+    }
+    const ySmooth = gaussianSmooth1D(yProf, Math.max(1.0, 1.3 * ds));
+    const ySeedLo = roi ? memY0 : Math.max(memY0, seedY0 - winY0 - Math.round(4 * ds));
+    const ySeedHi = roi ? memY1 : Math.min(memY1, seedY1 - winY0 + Math.round(4 * ds));
+    let yMainPeak = ySeedLo;
+    for (let y = ySeedLo + 1; y <= ySeedHi; y++) {
+      if (ySmooth[y] > ySmooth[yMainPeak]) yMainPeak = y;
+    }
+    const yMinBase = percentileFromArray(ySmooth, 0.10);
+    const [rY0Raw, rY1Raw] = tracePeakBounds(
+      ySmooth, yMainPeak, yMinBase + (ySmooth[yMainPeak] - yMinBase) * 0.22, memY0, memY1, 0.88, 0.015
+    );
+    const yHalf = yMinBase + (ySmooth[yMainPeak] - yMinBase) * 0.50;
+    let yH0 = yMainPeak, yH1 = yMainPeak;
+    while (yH0 > memY0 && ySmooth[yH0] > yHalf) yH0--;
+    while (yH1 < memY1 && ySmooth[yH1] > yHalf) yH1++;
+    const fwhmRowY = Math.max(4, yH1 - yH0 + 1);
+    const rowY0 = Math.max(rY0Raw, yMainPeak - Math.ceil(fwhmRowY * 0.95));
+    const rowY1 = Math.min(rY1Raw, yMainPeak + Math.ceil(fwhmRowY * 0.95));
+    const mainRowH = Math.max(4, rowY1 - rowY0 + 1);
+
+    // 5) 构造全膜宽纯净「水平灰度分布曲线 (Lane Profile)」与逐列垂直对比度（防膜角污渍/手写字迹）
+    const xProfRaw = new Float64Array(rw);
+    const xVertContrast = new Float64Array(rw);
+    const flankGap = Math.max(2, Math.round(mainRowH * 0.22));
+    const flankH = Math.max(4, Math.round(mainRowH * 0.75));
+    const flk = [];
+    for (let x = 0; x < rw; x++) {
+      let acc = 0, bandMean = 0;
+      const ox = spanX0 + x;
+      for (let y = rowY0; y <= rowY1; y++) {
+        acc += net2D[y * rw + x];
+        bandMean += sig[(winY0 + y) * w + ox];
+      }
+      xProfRaw[x] = acc / mainRowH;
+      bandMean /= mainRowH;
+
+      flk.length = 0;
+      const t0 = Math.max(memY0, rowY0 - flankGap - flankH);
+      const t1 = Math.max(memY0, rowY0 - flankGap);
+      const b0 = Math.min(memY1, rowY1 + flankGap);
+      const b1 = Math.min(memY1, rowY1 + flankGap + flankH);
+      for (let y = t0; y < t1; y++) {
+        const v = sig[(winY0 + y) * w + ox];
+        if (!hasClearMem || roi || v >= memCut) flk.push(v);
+      }
+      for (let y = b0 + 1; y <= b1; y++) {
+        const v = sig[(winY0 + y) * w + ox];
+        if (!hasClearMem || roi || v >= memCut) flk.push(v);
+      }
+      const flkBg = flk.length >= 3 ? percentileFromArray(flk, 0.15) : colMemBg[x];
+      xVertContrast[x] = Math.max(0, bandMean - flkBg);
+    }
+
+    const openRad = Math.min(Math.max(12, Math.floor(rw * 0.28)), Math.max(40, Math.round(80 * ds)));
+    const xBaseOpen = morphOpen1D(xProfRaw, openRad);
+    const xProf = new Float64Array(rw);
+    for (let x = 0; x < rw; x++) xProf[x] = Math.max(0, xProfRaw[x] - xBaseOpen[x]);
+
+    const sigmaX = Math.max(1.6, 2.2 * ds);
+    const xSmooth = gaussianSmooth1D(xProf, sigmaX);
+    const xVertSm = gaussianSmooth1D(xVertContrast, sigmaX);
+
+    const cutTrim = Math.round(5 * ds);
+    if (!roi && rw > cutTrim * 6) {
+      for (let x = 0; x < cutTrim; x++) {
+        xSmooth[x] = 0; xSmooth[rw - 1 - x] = 0;
+        xVertSm[x] = 0; xVertSm[rw - 1 - x] = 0;
+      }
+    }
+
     let maxProf = 0;
     for (let x = 0; x < rw; x++) if (xSmooth[x] > maxProf) maxProf = xSmooth[x];
-
-    const minProm = Math.max(maxProf * 0.14, 1.0);
-    const minDist = Math.max(12, Math.floor(estBandH * 1.4));
-    let peaks = findPeaks1D(xSmooth, minProm, minDist).filter(p => p.height >= maxProf * 0.18);
-
-    if (expectedLanes && expectedLanes > 0 && peaks.length > expectedLanes) {
-      peaks = peaks
-        .slice()
-        .sort((a, b) => b.height - a.height)
-        .slice(0, expectedLanes)
-        .sort((a, b) => a.index - b.index);
-    }
-
-    if (!peaks.length) {
+    if (maxProf <= 1e-6) {
       throw new Error('在目标区域内未检测到有效泳道峰，请调整区域或手动添加框。');
     }
 
-    // 计算相邻两峰之间的真实波谷（缝隙最低点）与紧邻泳道间距 tightPitch（自动忽略空白大间隔）
-    const valleys = [];
-    for (let i = 0; i < peaks.length - 1; i++) {
-      const pL = peaks[i].index;
-      const pR = peaks[i + 1].index;
-      let vIdx = Math.floor((pL + pR) / 2);
-      let vMin = xSmooth[vIdx];
-      for (let x = pL + 1; x < pR; x++) {
-        if (xSmooth[x] < vMin) { vMin = xSmooth[x]; vIdx = x; }
+    const lowVals = [];
+    for (let x = 0; x < rw; x++) if (xSmooth[x] < maxProf * 0.25) lowVals.push(xSmooth[x]);
+    const profNoise = lowVals.length > 10 ? percentileFromArray(lowVals, 0.50) : 0;
+
+    // 6) 高灵敏度提取水平曲线候选峰，并合并同一平顶/双肩条带的微凹子峰
+    const minInitDist = Math.max(8, Math.round(12 * ds));
+    const rawPeaks = findPeaks1D(xSmooth, Math.max(maxProf * 0.025, 1.0), minInitDist)
+      .filter(p => p.height >= Math.max(maxProf * 0.12, profNoise * 3.15));
+
+    let candPeaks = [];
+    for (const p of rawPeaks) {
+      if (!candPeaks.length) {
+        candPeaks.push({ index: p.index, height: p.height, prominence: p.prominence, center: p.index, lBound: p.index, rBound: p.index });
+        continue;
       }
-      valleys.push(vIdx);
+      const prev = candPeaks[candPeaks.length - 1];
+      const dist = p.index - prev.index;
+      let vMin = Math.min(prev.height, p.height);
+      for (let x = prev.index + 1; x < p.index; x++) if (xSmooth[x] < vMin) vMin = xSmooth[x];
+      const minH = Math.min(prev.height, p.height);
+      const vDropRel = (minH - vMin) / Math.max(1e-6, minH);
+      if (dist < 26 * ds && vDropRel < 0.22) {
+        if (p.height > prev.height) { prev.index = p.index; prev.height = p.height; }
+      } else {
+        candPeaks.push({ index: p.index, height: p.height, prominence: p.prominence, center: p.index, lBound: p.index, rBound: p.index });
+      }
     }
 
-    let tightPitch = rw * 0.5;
-    if (valleys.length >= 2) {
-      const vDiffs = [];
-      for (let i = 1; i < valleys.length; i++) vDiffs.push(valleys[i] - valleys[i - 1]);
-      vDiffs.sort((a, b) => a - b);
-      const tightVD = vDiffs.filter(d => d <= vDiffs[0] * 1.55);
-      tightPitch = percentileFromArray(tightVD, 0.5);
-    } else if (peaks.length > 1) {
-      const pDiffs = [];
-      for (let i = 1; i < peaks.length; i++) pDiffs.push(peaks[i].index - peaks[i - 1].index);
-      pDiffs.sort((a, b) => a - b);
-      const tightPD = pDiffs.filter(d => d <= pDiffs[0] * 1.55);
-      tightPitch = percentileFromArray(tightPD, 0.5);
+    // 用半高宽几何中点替代偏心峰值，大幅提升节距与中心精度
+    for (let i = 0; i < candPeaks.length; i++) {
+      const pk = candPeaks[i].index;
+      let lLim = 0, rLim = rw - 1;
+      if (i > 0) {
+        const pL = candPeaks[i - 1].index;
+        let vIdx = Math.floor((pL + pk) / 2), vM = xSmooth[vIdx];
+        for (let x = pL + 1; x < pk; x++) if (xSmooth[x] < vM) { vM = xSmooth[x]; vIdx = x; }
+        lLim = vIdx;
+      }
+      if (i < candPeaks.length - 1) {
+        const pR = candPeaks[i + 1].index;
+        let vIdx = Math.floor((pk + pR) / 2), vM = xSmooth[vIdx];
+        for (let x = pk + 1; x < pR; x++) if (xSmooth[x] < vM) { vM = xSmooth[x]; vIdx = x; }
+        rLim = vIdx;
+      }
+      const baseV = Math.min(xSmooth[lLim], xSmooth[rLim]);
+      const halfV = baseV + (xSmooth[pk] - baseV) * 0.45;
+      let lb = pk, rb = pk;
+      while (lb > lLim && xSmooth[lb] > halfV) lb--;
+      while (rb < rLim && xSmooth[rb] > halfV) rb++;
+      candPeaks[i].lBound = lb;
+      candPeaks[i].rBound = rb;
+      candPeaks[i].center = 0.5 * (lb + rb);
     }
 
-    // 4) 对每个泳道在真实波谷边界内做中心向外追踪，测得各自纯净宽高与质心
+    let maxVC = 0;
+    for (const p of candPeaks) {
+      const c = Math.max(0, Math.min(rw - 1, Math.round(p.center)));
+      if (xVertSm[c] > maxVC) maxVC = xVertSm[c];
+    }
+    if (maxVC > 0) {
+      const filtered = candPeaks.filter(p => {
+        const c = Math.max(0, Math.min(rw - 1, Math.round(p.center)));
+        const wBand = p.rBound - p.lBound + 1;
+        return xVertSm[c] >= maxVC * 0.16 && wBand <= 120 * ds;
+      });
+      if (filtered.length) candPeaks = filtered;
+    }
+
+    if (!candPeaks.length) {
+      throw new Error('在目标区域内未检测到有效泳道峰，请调整区域或手动添加框。');
+    }
+
+    // 7) 峰谷梳齿晶格拟合 (Peak-minus-Valley Comb Lattice)：由水平灰度分布曲线确定统一泳道间距 P 与泳道数量
+    let bestPitch = 0, bestOrg = 0;
+    let finalCenters = [];
+    let finalSlots = [];
+    let slotInfos = [];
+    let slotMaxH = 0;
+
+    if (candPeaks.length >= 2) {
+      const widths = candPeaks.map(p => p.rBound - p.lBound + 1);
+      const medW = percentileFromArray(widths, 0.50);
+      let pMin = Math.max(20.0 * ds, medW * 1.05);
+      let pMax = Math.min(150.0 * ds, Math.max(pMin + 12.0 * ds, medW * 2.8));
+
+      const adjDiffs = [];
+      for (let i = 1; i < candPeaks.length; i++) adjDiffs.push(candPeaks[i].center - candPeaks[i - 1].center);
+      adjDiffs.sort((a, b) => a - b);
+      const minAdjD = adjDiffs[0];
+      if (minAdjD >= pMin && minAdjD <= pMax) {
+        const tight = adjDiffs.filter(d => d <= minAdjD * 1.38);
+        const tightMed = percentileFromArray(tight, 0.50);
+        pMin = Math.max(pMin, tightMed * 0.80);
+        pMax = Math.min(pMax, tightMed * 1.22);
+      }
+
+      const firstC = candPeaks[0].center;
+      const lastC = candPeaks[candPeaks.length - 1].center;
+      const evalLattice = (P, org) => {
+        const mStart = Math.ceil((Math.max(0, firstC - 1.2 * P) - org) / P);
+        const mEnd = Math.floor((Math.min(rw - 1, lastC + 1.2 * P) - org) / P);
+        let score = 0, activeCnt = 0;
+        for (let m = mStart; m <= mEnd; m++) {
+          const gx = org + m * P;
+          if (gx < 2 || gx > rw - 3) continue;
+          const pkV = Math.max(
+            sampleLin1D(xSmooth, gx),
+            sampleLin1D(xSmooth, gx - 0.08 * P),
+            sampleLin1D(xSmooth, gx + 0.08 * P)
+          );
+          const vL = sampleLin1D(xSmooth, gx - 0.5 * P);
+          const vR = sampleLin1D(xSmooth, gx + 0.5 * P);
+          const vMid = 0.5 * (vL + vR);
+          const contrast = pkV - vMid;
+          if (pkV >= maxProf * 0.14 && contrast > maxProf * 0.03) {
+            score += contrast + 0.35 * (pkV - Math.max(vL, vR));
+            activeCnt++;
+          }
+        }
+        if (activeCnt < 2) return -1e15;
+        let alignPenalty = 0, matched = 0;
+        for (const cp of candPeaks) {
+          const dm = Math.round((cp.center - org) / P);
+          const err = Math.abs(cp.center - (org + dm * P));
+          if (err <= P * 0.22) {
+            matched++;
+            alignPenalty += (err / P) * maxProf * 0.45;
+          }
+        }
+        return score + matched * maxProf * 0.20 - alignPenalty;
+      };
+
+      let bestScore = -1e18;
+      const stepP = Math.max(0.5, 0.5 * ds);
+      for (let P = pMin; P <= pMax; P += stepP) {
+        const nPhase = Math.max(20, Math.round(P / Math.max(1.0, ds)));
+        for (let ph = 0; ph < nPhase; ph++) {
+          const org = (ph * P) / nPhase;
+          const sc = evalLattice(P, org);
+          if (sc > bestScore) { bestScore = sc; bestPitch = P; bestOrg = org; }
+        }
+      }
+      const cP = bestPitch, cOrg = bestOrg;
+      for (let P = Math.max(pMin, cP - 2.5 * ds); P <= Math.min(pMax, cP + 2.5 * ds); P += 0.2 * ds) {
+        for (let dO = -2.5 * ds; dO <= 2.5 * ds; dO += 0.2 * ds) {
+          const org = ((cOrg + dO) % P + P) % P;
+          const sc = evalLattice(P, org);
+          if (sc > bestScore) { bestScore = sc; bestPitch = P; bestOrg = org; }
+        }
+      }
+
+      if (bestPitch <= 0) {
+        bestPitch = Math.max(20 * ds, minAdjD);
+        bestOrg = candPeaks[0].center % bestPitch;
+      }
+
+      // 在全膜等距晶格上逐格核查水平曲线峰高、波谷突出度与垂直对比度
+      const mMinAll = Math.ceil((Math.max(bestPitch * 0.30, 2.0) - bestOrg) / bestPitch);
+      const mMaxAll = Math.floor((Math.min(rw - 1 - bestPitch * 0.30, rw - 3.0) - bestOrg) / bestPitch);
+      const minAround = (vx) => {
+        const va = Math.max(0, Math.round(vx - 0.14 * bestPitch));
+        const vb = Math.min(rw - 1, Math.round(vx + 0.14 * bestPitch));
+        let mn = xSmooth[va];
+        for (let x = va + 1; x <= vb; x++) if (xSmooth[x] < mn) mn = xSmooth[x];
+        return mn;
+      };
+
+      for (let m = mMinAll; m <= mMaxAll; m++) {
+        const gx = bestOrg + m * bestPitch;
+        const ca = Math.max(0, Math.round(gx - 0.28 * bestPitch));
+        const cb = Math.min(rw - 1, Math.round(gx + 0.28 * bestPitch));
+        let pkV = 0, vcV = 0;
+        for (let x = ca; x <= cb; x++) {
+          if (xSmooth[x] > pkV) pkV = xSmooth[x];
+          if (xVertSm[x] > vcV) vcV = xVertSm[x];
+        }
+        const vL = minAround(gx - 0.5 * bestPitch);
+        const vR = minAround(gx + 0.5 * bestPitch);
+        const promOverVal = pkV - Math.max(vL, vR);
+        const meanOverVal = pkV - 0.5 * (vL + vR);
+        const pVal = Math.min(promOverVal, meanOverVal);
+        if (pkV > slotMaxH && (maxVC <= 0 || vcV >= maxVC * 0.18)) slotMaxH = pkV;
+        slotInfos.push({ m, gx, pkV, pVal, vcV });
+      }
+
+      for (const si of slotInfos) {
+        const hOk = si.pkV >= Math.max(slotMaxH * 0.16, Math.min(slotMaxH * 0.28, profNoise * 3.15));
+        const promOk = si.pVal >= Math.max(slotMaxH * 0.055, si.pkV * 0.15);
+        const vcOk = maxVC <= 0 || si.vcV >= maxVC * 0.18;
+        if (hOk && promOk && vcOk) {
+          finalSlots.push(si.m);
+          finalCenters.push(si.gx);
+        }
+      }
+
+      // 剔除紧贴膜裁剪边 (< 1.35*P) 且前后隔开 >= 2 个空位的单孤点伪影，保留主连通群
+      if (finalSlots.length >= 3) {
+        const trimC = [], trimS = [];
+        for (let i = 0; i < finalSlots.length; i++) {
+          const nearEdge = !roi && (finalCenters[i] < bestPitch * 1.35 || finalCenters[i] > rw - bestPitch * 1.35);
+          const isoLeft = (i === 0) || (finalSlots[i] - finalSlots[i - 1] >= 3);
+          const isoRight = (i === finalSlots.length - 1) || (finalSlots[i + 1] - finalSlots[i] >= 3);
+          if (nearEdge && isoLeft && isoRight) continue;
+          trimC.push(finalCenters[i]);
+          trimS.push(finalSlots[i]);
+        }
+        if (trimS.length >= 2) { finalCenters = trimC; finalSlots = trimS; }
+
+        let mainIdx = 0, bestH = -1;
+        for (let i = 0; i < finalSlots.length; i++) {
+          const v = sampleLin1D(xSmooth, finalCenters[i]);
+          if (v > bestH) { bestH = v; mainIdx = i; }
+        }
+        const keepMask = new Array(finalSlots.length).fill(false);
+        keepMask[mainIdx] = true;
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (let i = 0; i < finalSlots.length; i++) {
+            if (keepMask[i]) continue;
+            const v = sampleLin1D(xSmooth, finalCenters[i]);
+            for (let j = 0; j < finalSlots.length; j++) {
+              if (!keepMask[j]) continue;
+              const dm = Math.abs(finalSlots[i] - finalSlots[j]);
+              if (dm <= 4 || (dm <= 5 && v >= slotMaxH * 0.30)) {
+                keepMask[i] = true;
+                changed = true;
+                break;
+              }
+            }
+          }
+        }
+        const fC2 = [], fS2 = [];
+        for (let i = 0; i < finalSlots.length; i++) {
+          if (keepMask[i]) { fC2.push(finalCenters[i]); fS2.push(finalSlots[i]); }
+        }
+        finalCenters = fC2;
+        finalSlots = fS2;
+      }
+
+      // 若用户手动指定了预期泳道数 expectedLanes，则按峰高精确裁剪或从同一等距晶格补足
+      if (expectedLanes && expectedLanes > 0) {
+        if (finalSlots.length > expectedLanes) {
+          const paired = finalSlots.map((m, i) => ({ m, gx: finalCenters[i], v: sampleLin1D(xSmooth, finalCenters[i]) }));
+          paired.sort((a, b) => b.v - a.v);
+          const kept = paired.slice(0, expectedLanes).sort((a, b) => a.m - b.m);
+          finalSlots = kept.map(k => k.m);
+          finalCenters = kept.map(k => k.gx);
+        } else if (finalSlots.length < expectedLanes && slotInfos.length >= expectedLanes) {
+          const used = new Set(finalSlots);
+          const extras = slotInfos
+            .filter(si => !used.has(si.m) && si.pkV > 0)
+            .sort((a, b) => (b.pkV + Math.max(0, b.pVal)) - (a.pkV + Math.max(0, a.pVal)));
+          const combined = finalSlots.map((m, i) => ({ m, gx: finalCenters[i] }));
+          for (const ex of extras) {
+            if (combined.length >= expectedLanes) break;
+            combined.push({ m: ex.m, gx: ex.gx });
+          }
+          combined.sort((a, b) => a.m - b.m);
+          finalSlots = combined.map(k => k.m);
+          finalCenters = combined.map(k => k.gx);
+        }
+      }
+    }
+
+    // 兜底：若只有 1 条带或晶格未凑够，回退使用候选峰中心
+    if (!finalCenters.length) {
+      let useCands = candPeaks.slice();
+      if (expectedLanes && expectedLanes > 0 && useCands.length > expectedLanes) {
+        useCands = useCands.sort((a, b) => b.height - a.height).slice(0, expectedLanes).sort((a, b) => a.center - b.center);
+      }
+      finalCenters = useCands.map(p => p.center);
+      finalSlots = useCands.map((_, i) => i);
+      bestPitch = useCands.length > 1
+        ? Math.min(...useCands.slice(1).map((p, i) => p.center - useCands[i].center))
+        : Math.max(40 * ds, (useCands[0].rBound - useCands[0].lBound + 1) * 1.4);
+    }
+
+    // 8) 精确紧凑的统一框宽 uniW、统一框高 uniH 与一致的垂直对齐高度位置
     const rawWidths = [];
     const rawHeights = [];
-    const bandCxs = [];
-    const bandCys = [];
-    const safeHalfHeights = [];
+    const laneCys = [];
+    const laneTops = [];
+    const laneBots = [];
 
-    for (let idx = 0; idx < peaks.length; idx++) {
-      const pk = peaks[idx].index;
-      const halfSearchX = Math.max(10, Math.round(tightPitch * 0.62));
-      const lLim = idx > 0
-        ? ((peaks[idx].index - peaks[idx - 1].index <= tightPitch * 1.65) ? valleys[idx - 1] : Math.max(valleys[idx - 1], pk - halfSearchX))
-        : Math.max(0, pk - halfSearchX);
-      const rLim = idx < peaks.length - 1
-        ? ((peaks[idx + 1].index - peaks[idx].index <= tightPitch * 1.65) ? valleys[idx] : Math.min(valleys[idx], pk + halfSearchX))
-        : Math.min(rw - 1, pk + halfSearchX);
+    for (let i = 0; i < finalCenters.length; i++) {
+      const gx = finalCenters[i];
+      const lLim = Math.max(0, Math.round(gx - 0.50 * bestPitch));
+      const rLim = Math.min(rw - 1, Math.round(gx + 0.50 * bestPitch));
+      const cL = Math.max(lLim, Math.round(gx - 0.28 * bestPitch));
+      const cR = Math.min(rLim, Math.round(gx + 0.28 * bestPitch));
 
-      // 垂直单峰剖面（在峰附近核心宽内采样，防止邻道干扰）
-      const coreL = Math.max(lLim, pk - Math.max(4, Math.floor(tightPitch * 0.25)));
-      const coreR = Math.min(rLim, pk + Math.max(4, Math.floor(tightPitch * 0.25)));
       const rProf = new Float64Array(rh);
       for (let y = 0; y < rh; y++) {
         let s = 0;
         const rOff = y * rw;
-        for (let x = coreL; x <= coreR; x++) s += sub[rOff + x];
-        rProf[y] = s / Math.max(1, coreR - coreL + 1);
+        for (let x = cL; x <= cR; x++) s += net2D[rOff + x];
+        rProf[y] = s / Math.max(1, cR - cL + 1);
       }
-      const rSmooth = gaussianSmooth1D(rProf, 1.0);
-      let localYPeak = yMainPeak;
-      const yS0 = Math.max(0, rowY0 - 2), yS1 = Math.min(rh - 1, rowY1 + 2);
-      for (let y = yS0; y <= yS1; y++) if (rSmooth[y] > rSmooth[localYPeak]) localYPeak = y;
+      const rSm = gaussianSmooth1D(rProf, Math.max(0.8, 1.0 * ds));
+      let ly = yMainPeak;
+      const yS0 = Math.max(memY0, rowY0 - Math.round(2 * ds));
+      const yS1 = Math.min(memY1, rowY1 + Math.round(2 * ds));
+      for (let y = yS0; y <= yS1; y++) if (rSm[y] > rSm[ly]) ly = y;
 
-      const rBase = Math.min(percentileFromArray(rSmooth, 0.15), bandBgLocal);
-      const rThresh = rBase + (rSmooth[localYPeak] - rBase) * 0.12;
-      const [yb0, yb1] = tracePeakBounds(rSmooth, localYPeak, rThresh, 0, rh - 1, 0.65, 0.025);
+      const rPeak = rSm[ly];
+      let rBase = Math.min(
+        rSm[Math.max(memY0, rowY0 - Math.round(3 * ds))],
+        rSm[Math.min(memY1, rowY1 + Math.round(3 * ds))]
+      );
+      rBase = Math.min(rBase, percentileFromArray(rSm, 0.15));
 
-      // 水平单峰剖面（仅在纯净垂直区间 [yb0, yb1] 内采样）
+      const rThr = rBase + (rPeak - rBase) * 0.22;
+      const [yb0, yb1] = tracePeakBounds(
+        rSm, ly, rThr, Math.max(memY0, rowY0 - Math.round(5 * ds)), Math.min(memY1, rowY1 + Math.round(5 * ds)), 0.85, 0.02
+      );
+      const rHalf = rBase + (rPeak - rBase) * 0.50;
+      let fh0 = ly, fh1 = ly;
+      while (fh0 > memY0 && rSm[fh0] > rHalf) fh0--;
+      while (fh1 < memY1 && rSm[fh1] > rHalf) fh1++;
+      const fwhmY = Math.max(3.0, fh1 - fh0 + 1);
+      const maxHalfY = Math.min(Math.ceil(fwhmY * 0.88), Math.ceil(mainRowH * 0.68));
+      const yTop = Math.max(yb0, ly - maxHalfY);
+      const yBot = Math.min(yb1, ly + maxHalfY);
+      const bH = Math.max(4, yBot - yTop + 1);
+
       const sliceW = Math.max(1, rLim - lLim + 1);
       const cProf = new Float64Array(sliceW);
       for (let c = 0; c < sliceW; c++) {
         let s = 0;
-        for (let y = yb0; y <= yb1; y++) s += sub[y * rw + lLim + c];
-        cProf[c] = s / Math.max(1, yb1 - yb0 + 1);
+        for (let y = yTop; y <= yBot; y++) s += net2D[y * rw + lLim + c];
+        cProf[c] = s / Math.max(1, yBot - yTop + 1);
       }
-      const cSmooth = gaussianSmooth1D(cProf, 1.0);
-      let localXPeak = Math.max(0, Math.min(sliceW - 1, pk - lLim));
-      for (let c = Math.max(0, localXPeak - 3); c <= Math.min(sliceW - 1, localXPeak + 3); c++) {
-        if (cSmooth[c] > cSmooth[localXPeak]) localXPeak = c;
-      }
-
-      let cMinVal = cSmooth[0];
-      for (let c = 1; c < sliceW; c++) if (cSmooth[c] < cMinVal) cMinVal = cSmooth[c];
-      const cBase = Math.min(cMinVal, rBase);
-      const cThresh = cBase + (cSmooth[localXPeak] - cBase) * 0.07;
-      const [xb0, xb1] = tracePeakBounds(cSmooth, localXPeak, cThresh, 0, sliceW - 1, 0.45, 0.04);
-
-      // 计算该条带纯净信号质心
-      let sumW = 0, sumX = 0, sumY = 0;
-      const wtBase = Math.max(rBase, cBase);
-      for (let y = yb0; y <= yb1; y++) {
-        const rOff = y * rw;
-        for (let c = xb0; c <= xb1; c++) {
-          const wt = Math.max(0, sub[rOff + lLim + c] - wtBase);
-          sumW += wt;
-          sumX += wt * (x0 + lLim + c);
-          sumY += wt * (y0 + y);
+      const cSm = gaussianSmooth1D(cProf, Math.max(0.8, 1.0 * ds));
+      const bL = cSm[0], bR = cSm[sliceW - 1];
+      const cNet = new Float64Array(sliceW);
+      let lx = Math.max(0, Math.min(sliceW - 1, Math.round(gx - lLim)));
+      let cPk = 0;
+      for (let c = 0; c < sliceW; c++) {
+        const linB = bL + (bR - bL) * (sliceW > 1 ? c / (sliceW - 1) : 0.0);
+        cNet[c] = Math.max(0, cSm[c] - linB);
+        if (c >= Math.floor(sliceW / 4) && c <= Math.floor((3 * sliceW) / 4) && cNet[c] > cPk) {
+          cPk = cNet[c];
+          lx = c;
         }
       }
-      const cx = sumW > 0 ? sumX / sumW : (x0 + lLim + (xb0 + xb1) / 2);
-      const cy = sumW > 0 ? sumY / sumW : (y0 + (yb0 + yb1) / 2);
+      const [xb0, xb1] = tracePeakBounds(cNet, lx, cPk * 0.16, 0, sliceW - 1, 0.55, 0.04);
+      const bW = Math.max(4, xb1 - xb0 + 1);
 
-      rawWidths.push(xb1 - xb0 + 1);
-      rawHeights.push(yb1 - yb0 + 1);
-      bandCxs.push(cx);
-      bandCys.push(cy);
-      safeHalfHeights.push(Math.max(localYPeak - yb0, yb1 - localYPeak));
+      rawWidths.push(bW);
+      rawHeights.push(bH);
+      laneTops.push(winY0 + yTop);
+      laneBots.push(winY0 + yBot);
+      laneCys.push(winY0 + 0.5 * (yTop + yBot));
     }
 
-    // 5) 以最大有效条带为准，统一所有泳道框的横向宽度 W 和纵向高度 H（确保最大条带完整框全且不吃入杂带/膜边暗影）
-    const maxW = Math.max(...rawWidths);
-    const medH = percentileFromArray(rawHeights, 0.5);
-    const rowSpanH = rowY1 - rowY0 + 1;
-    // 剔除极个别被粘连杂带或膜边暗斑异常拉高的离群值后再取最大值，确保最大主条带 100% 框全
-    const validHeights = rawHeights.filter(hh => hh <= Math.max(medH * 1.30, medH + 5));
-    const maxH = validHeights.length ? Math.max(...validHeights) : Math.max(...rawHeights);
-
-    let minAdjGap = 9999;
-    for (let i = 1; i < bandCxs.length; i++) {
-      const g = bandCxs[i] - bandCxs[i - 1];
-      if (g < minAdjGap) minAdjGap = g;
-    }
-
-    const padX = Math.max(3, Math.min(7, Math.round(maxW * 0.08)));
-    const padY = Math.max(2, Math.min(3, Math.round(maxH * 0.10)));
-
+    // 统一宽度：以最大有效条带宽度为准并加紧凑留白，严格保证相邻框间隔均匀清晰不碰撞
+    const medW2 = percentileFromArray(rawWidths, 0.50);
+    const validWs = rawWidths.filter(ww => ww <= Math.max(medW2 * 1.25, medW2 + 6 * ds));
+    const maxW = validWs.length ? Math.max(...validWs) : Math.max(...rawWidths);
+    const padX = Math.max(1, Math.min(Math.round(3 * ds), Math.round(maxW * 0.04)));
     let uniW = Math.round(maxW) + padX * 2;
-    if (bandCxs.length > 1) uniW = Math.min(uniW, Math.max(8, Math.floor(minAdjGap) - 2));
-    let uniH = Math.round(maxH) + padY * 2;
-    const maxSafeH = Math.min(
-      percentileFromArray(safeHalfHeights, 0.75) * 2 + 4,
-      rowSpanH + padY * 2 + 4
-    );
-    uniH = Math.min(uniH, Math.max(8, Math.round(maxSafeH)));
+    if (finalCenters.length > 1) {
+      const maxSafeW = Math.max(8, Math.floor(bestPitch * 0.87));
+      const minGapPx = Math.max(3, Math.round(bestPitch * 0.13));
+      uniW = Math.min(uniW, Math.min(maxSafeW, Math.floor(bestPitch) - minGapPx));
+    }
+    uniW = Math.max(6, uniW);
+
+    // 统一高度与水平齐平对齐：确保所有框高度一致且水平对齐一条线（仅极端微笑弯曲才自适应微弯）
+    const medH2 = percentileFromArray(rawHeights, 0.50);
+    const validHs = rawHeights.filter(hh => hh <= Math.max(medH2 * 1.28, medH2 + 4 * ds));
+    const maxH = validHs.length ? Math.max(...validHs) : Math.max(...rawHeights);
+    const padY = Math.max(1, Math.min(Math.round(3 * ds), Math.round(maxH * 0.08)));
+    let uniH = Math.max(6, Math.round(maxH) + padY * 2);
+
+    const medCy = percentileFromArray(laneCys, 0.50);
+    let maxCyDev = 0;
+    for (const cy of laneCys) maxCyDev = Math.max(maxCyDev, Math.abs(cy - medCy));
+    const flatAlignY = maxCyDev <= Math.max(5.0 * ds, uniH * 0.40);
+
+    if (flatAlignY && laneTops.length) {
+      let reqHalf = 0;
+      for (let i = 0; i < laneTops.length; i++) {
+        reqHalf = Math.max(reqHalf, Math.max(medCy - laneTops[i], laneBots[i] - medCy));
+      }
+      const coverH = Math.ceil(reqHalf * 2) + padY * 2;
+      uniH = Math.min(Math.round(uniH * 1.25), Math.max(uniH, coverH));
+    }
 
     const halfW = Math.floor(uniW / 2);
     const halfH = Math.floor(uniH / 2);
-    const bands = bandCxs.map((cx, idx) => {
-      const bx0 = Math.max(0, Math.min(w - uniW, Math.round(cx) - halfW));
-      const by0 = Math.max(0, Math.min(h - uniH, Math.round(bandCys[idx]) - halfH));
+    const uniY0 = Math.max(0, Math.min(h - uniH, Math.round(medCy) - halfH));
+
+    const bands = finalCenters.map((gx, idx) => {
+      const bx0 = Math.max(0, Math.min(w - uniW, Math.round(spanX0 + gx) - halfW));
+      const by0 = flatAlignY
+        ? uniY0
+        : Math.max(0, Math.min(h - uniH, Math.round(laneCys[idx]) - halfH));
       return {
         id: 'b_' + Date.now() + '_' + idx,
         lane: idx + 1,
@@ -4173,7 +4616,7 @@
       };
     });
 
-    // 防止极端不均匀间距导致框重叠
+    // 防止极端窄距意外重叠
     for (let i = 1; i < bands.length; i++) {
       if (bands[i].x0 <= bands[i - 1].x1) {
         const mid = Math.floor((bands[i - 1].x1 + bands[i].x0) / 2);
@@ -4182,20 +4625,21 @@
       }
     }
 
-    // 6) 自动探测裁剪膜上下边界并自动判定最佳边缘背景带厚度与滚动圆盘半径
+    // 9) 自动探测裁剪膜四边绿框并判定最佳边缘背景带厚度与滚动圆盘半径
     const autoInfo = detectMembraneAndAutoParams(blot, sig, bands, rawHeights, globalMad);
 
     return {
-      roi: { x0, y0, x1, y1 },
+      roi: { x0: spanX0, y0: winY0, x1: spanX1 + 1, y1: winY1 + 1 },
       darkOnBright,
       bands,
       uniSize: { w: uniW, h: uniH },
+      pitch: Number(bestPitch.toFixed(2)),
       membrane: autoInfo.membrane,
       bgDiag: autoInfo.bgDiag,
       autoRim: autoInfo.autoRim,
       autoDiskRadius: autoInfo.autoDiskRadius,
       bandHReal: autoInfo.bandHReal,
-      profile: { x0, x1, values: Array.from(xSmooth) },
+      profile: { x0: spanX0, x1: spanX1, values: Array.from(xSmooth) },
     };
   }
 
@@ -7133,7 +7577,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -7423,7 +7867,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12.5px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - padX, H - 16);
+    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - padX, H - 16);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
@@ -7557,7 +8001,7 @@
     g.fillStyle = '#94a3b8';
     g.font = '600 12px ui-monospace, monospace';
     g.textAlign = 'right';
-    g.fillText('WB 灰度值自动分析仪 v5.2 · Author: XJTU-PZH', W - 40, H - 14);
+    g.fillText('WB 灰度值自动分析仪 v5.3 · Author: XJTU-PZH', W - 40, H - 14);
 
     c.toBlob(blob => {
       downloadBlob(blob, filename);
